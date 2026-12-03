@@ -1,0 +1,74 @@
+# Step 6's Windows proof (docs/decisions/v1-step6.md › The proof), on GitHub's free Windows machine: the per-user
+# installer installs silently, opens, updates itself to a newer build and goes back (app/scripts/check-update-runner.ts);
+# and the Microsoft Store's MSIX, made here (electron-builder makes one only on Windows) with the placeholder identity
+# (`--test-identity`: a build that is never uploaded, step 6's review P17), test-signed, installed and started from Start,
+# the copy running checked to be the Store's own (under WindowsApps). The package the Store gets, with Partner Center's
+# identity, is store-package.yml's. Started by hand only (`gh workflow run windows-packages.yml`): Windows minutes count twice
+# against the free monthly minutes.
+name: Windows packages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: pnpm, the version this Mac uses
+        shell: bash
+        run: corepack enable && corepack prepare pnpm@12.15.0 --activate
+
+      - name: The workspace's packages
+        shell: bash
+        run: pnpm install --frozen-lockfile
+
+      - name: The app, built
+        shell: bash
+        working-directory: app
+        run: pnpm build
+
+      - name: The installer updates itself and goes back
+        shell: bash
+        working-directory: app
+        run: node scripts/check-update-runner.ts windows
+
+      - name: The Store's MSIX, made with the placeholder identity
+        shell: bash
+        working-directory: app
+        run: node scripts/package.ts win-store --test-identity
+
+      - name: The MSIX test-signed, installed, and started from Start
+        shell: pwsh
+        run: |
+          $package = Get-ChildItem local/release/win-store -Filter *.appx | Select-Object -First 1
+          $certificate = New-SelfSignedCertificate -Type Custom -Subject "CN=00000000-0000-0000-0000-000000000000" -KeyUsage DigitalSignature -FriendlyName "hubnx Agent check" -CertStoreLocation "Cert:\CurrentUser\My" -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+          $password = ConvertTo-SecureString -String "check-only" -Force -AsPlainText
+          Export-PfxCertificate -Cert $certificate -FilePath check.pfx -Password $password | Out-Null
+          Import-PfxCertificate -FilePath check.pfx -CertStoreLocation Cert:\LocalMachine\TrustedPeople -Password $password | Out-Null
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter signtool.exe | Where-Object { $_.FullName -match "x64" } | Select-Object -Last 1
+          & $signtool.FullName sign /fd SHA256 /f check.pfx /p check-only $package.FullName
+          Add-AppxPackage -Path $package.FullName
+          $installed = Get-AppxPackage -Name "HubNexus.hubnxAgent.Placeholder"
+          Write-Output "installed: $($installed.PackageFullName)"
+          Start-Process "shell:AppsFolder\$($installed.PackageFamilyName)!hubnxAgent"
+          Start-Sleep -Seconds 20
+          $running = Get-Process -Name "hubnx Agent" -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "*\WindowsApps\*" }
+          if (-not $running) { throw "The Store's copy didn't stay open" }
+          Write-Output "running from Start: $($running.Count) processes, $($running[0].Path)"
+          $running | Stop-Process -Force
+
+      # Printed, not uploaded: the organization's artifact storage is full (Songbrew's), and logs are small.
+      - name: What the checks saw
+        if: always()
+        shell: bash
+        run: for file in local/update-check/logs/*.log local/update-check/app-output-*.txt; do [ -f "$file" ] && { echo "=== $file"; tail -c 20000 "$file"; }; done; true

@@ -1,0 +1,70 @@
+# Step 6's Linux proof (docs/decisions/v1-step6.md › The proof), on GitHub's free Ubuntu 24.04, where unprivileged user
+# namespaces are restricted as on a desktop Ubuntu 24.04: a check build's .deb installed by apt with its dependencies
+# (bubblewrap, socat, ripgrep) and AppArmor profile, then the installed app's own `--sandbox-self-test` (hubnx Agent's code
+# and folders' rules, step 6's review P6); the AppImage updating itself to a newer build and going back
+# (app/scripts/check-update-runner.ts); and a release build's locks: its fuses set, no DevTools port answered, never
+# plain Node (app/scripts/check-release-locks.ts, P1 and P5), on a virtual screen.
+# Started by hand only (`gh workflow run linux-packages.yml`): its minutes count against the free monthly minutes.
+name: Linux packages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: pnpm, the version this Mac uses
+        run: corepack enable && corepack prepare pnpm@12.15.0 --activate
+
+      - name: The workspace's packages
+        run: pnpm install --frozen-lockfile
+
+      - name: The check build's packages
+        working-directory: app
+        run: pnpm build && node scripts/package.ts linux-x64 --check
+
+      - name: The .deb, installed by apt as a person installs it
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ./local/release/linux-x64/hubnx-agent-*-linux-x64.deb
+          echo "restricted user namespaces: $(sysctl -n kernel.apparmor_restrict_unprivileged_userns)"
+          ls -l /etc/apparmor.d/hubnx-agent-check
+          which bwrap socat rg
+
+      - name: What a desktop Ubuntu has
+        run: sudo apt-get install -y xvfb fuse3
+
+      - name: A command in the sandbox, by the installed app's own code
+        run: |
+          said=$(xvfb-run -a "/opt/hubnx Agent Check/hubnx-agent-check" --sandbox-self-test 2>&1 | tee /dev/stderr | grep '^surehand_sandbox_self_test' || true)
+          echo "$said"
+          [[ "$said" == "surehand_sandbox_self_test ran: exit 0"* ]]
+
+      - name: The AppImage updates itself and goes back
+        working-directory: app
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" node scripts/check-update-runner.ts linux
+
+      - name: A release build's locks
+        working-directory: app
+        run: xvfb-run -a node scripts/check-release-locks.ts
+
+      # Printed, not uploaded: the organization's artifact storage is full (Songbrew's), and logs are small.
+      - name: What the checks saw
+        if: always()
+        shell: bash
+        run: for file in local/update-check/logs/*.log local/update-check/app-output-*.txt local/release-locks/result.txt; do [ -f "$file" ] && { echo "=== $file"; tail -c 20000 "$file"; }; done; true

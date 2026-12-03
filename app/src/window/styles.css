@@ -1,0 +1,1936 @@
+/* The window's look: one centered column, capped in width, light and dark from the system. The accent is the icon's
+   tile (brand/icon.svg): white on it is 5.1:1. */
+:root {
+  color-scheme: light dark;
+  --background: #ffffff;
+  --surface: #f4f6f4;
+  --border: #d5ddd6;
+  --text: #1b1f1c;
+  --muted: #59635b;
+  --accent: #2e7d32;
+  --accent-ink: #ffffff;
+  --accent-soft: #e5f1e6;
+  --warning-surface: #fff4e0;
+  --warning-text: #6e4300;
+  --column: 760px;
+  --gutter: 16px;
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #16191c;
+    --surface: #1f2427;
+    --border: #353d41;
+    --text: #e7ece8;
+    --muted: #a2ada5;
+    --accent: #7cc47f;
+    --accent-ink: #0c1e0d;
+    --accent-soft: #22362a;
+    --warning-surface: #3a2c12;
+    --warning-text: #f2cf8c;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--background);
+  color: var(--text);
+}
+
+.column {
+  width: 100%;
+  max-width: var(--column);
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+}
+
+button {
+  font: inherit;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--text);
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Hidden always wins: a rule that sets how something shows must never bring back what the code hid. */
+[hidden] {
+  display: none !important;
+}
+
+/* Fields share the app's ring, never the browser's own color. */
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+button.quiet {
+  background: transparent;
+}
+
+a {
+  color: var(--accent);
+}
+
+/* The top bar: the icon, the name with its maker line, and New conversation, each end on the column's edges. */
+.top-bar {
+  flex: none;
+  border-bottom: 1px solid var(--border);
+}
+
+.top-bar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 64px;
+}
+
+.app-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.app-title img {
+  flex: none;
+}
+
+/* The name alone: no "by Hub Nexus" line beside it once an app wears its hubnx name (decided 2026-11-19). */
+.app-title-words {
+  display: flex;
+  align-items: baseline;
+}
+
+.app-name {
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.icon-button:hover:not(:disabled) {
+  color: var(--text);
+}
+
+/* Schedules, Log and Settings: icon and word from tablet width up; on a phone the icon alone (named by tooltip and label). */
+.top-bar-actions .icon-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  min-width: 44px;
+  padding: 0 10px;
+}
+
+.icon-label {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+@media (max-width: 599px) {
+  .top-bar-actions .icon-button {
+    justify-content: center;
+    width: 44px;
+    padding: 0;
+  }
+
+  .icon-label {
+    display: none;
+  }
+}
+
+/* Settings and the Log: one column, a section per subject, each control saying it saved. */
+/* Every sheet (Settings, Log, Schedules, Memory, imports): one shape. */
+dialog.sheet {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--background);
+  color: var(--text);
+}
+
+dialog.sheet::backdrop {
+  background: rgb(0 0 0 / 0.35);
+}
+
+/* At phone width, a sheet filling the window top to bottom: nothing of the page behind shows through. */
+@media (max-width: 480px) {
+  dialog.sheet {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100vh;
+    max-height: 100vh;
+    margin: 0;
+    border: none;
+    border-radius: 0;
+  }
+}
+
+.choose-cost-line,
+.settings-cost {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* A slow tier's time under its cost: a fact about the choice, not a second heading. */
+.settings-speed {
+  font-weight: 400;
+}
+
+.settings {
+  padding: 0 20px 20px;
+}
+
+.settings-header {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 0 12px;
+  background: var(--background);
+}
+
+.settings-header h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.settings-section {
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+}
+
+.settings-section h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.settings-value {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+
+.settings-help,
+.settings-label {
+  margin: 4px 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.settings-label {
+  display: block;
+}
+
+.settings-warning {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--warning-surface);
+  color: var(--warning-text);
+}
+
+.settings-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-inline input,
+.settings-inline select,
+select.settings-wide,
+.settings-field input[type="text"] {
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--text);
+  font: inherit;
+}
+
+.settings-inline input {
+  width: 110px;
+}
+
+/* The Log: waiting cards pinned on top, then a day's rows, each a button to its place in the conversation. */
+.top-bar-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.log-waiting-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.log-waiting-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.log-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.log-day h3 {
+  margin: 16px 0 6px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.log-empty {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* A request: its row, the lines under it and its details share three columns (mark, time, words). */
+.log-request {
+  --log-mark: 18px;
+  --log-time: 64px;
+  --log-columns: var(--log-mark) var(--log-time) minmax(0, 1fr);
+  padding: 4px 0 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+button.log-row {
+  display: grid;
+  grid-template-columns: var(--log-columns);
+  gap: 8px;
+  align-items: start;
+  width: 100%;
+  min-height: 0;
+  padding: 6px 4px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+}
+
+.log-items,
+.log-details ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.log-items li,
+.log-details li {
+  display: grid;
+  grid-template-columns: var(--log-columns);
+  gap: 8px;
+  padding: 2px 4px;
+}
+
+.log-mark {
+  font-weight: 600;
+  text-align: center;
+}
+
+[data-mark="done"] > .log-mark,
+[data-mark="done"] > button > .log-mark {
+  color: var(--accent);
+}
+
+[data-mark="not_done"] > .log-mark,
+[data-mark="not_done"] > button > .log-mark,
+[data-mark="may_have_happened"] > .log-mark,
+[data-mark="may_have_happened"] > button > .log-mark {
+  color: var(--warning-text);
+}
+
+.log-time {
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.log-words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.log-text {
+  overflow-wrap: anywhere;
+}
+
+.log-cost {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* Every step, one click deeper: "Details" in the words column, the steps in the same three columns. */
+.log-details {
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+.log-details summary {
+  width: fit-content;
+  margin-left: calc(var(--log-mark) + var(--log-time) + 2 * 8px + 4px);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.log-details[open] summary {
+  margin-bottom: 4px;
+}
+
+.log-details li {
+  color: var(--muted);
+}
+
+/* The Schedules sheet: each schedule its name, its sentence, its state, and the person's own buttons. */
+.schedule-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.schedule {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.schedule:last-child {
+  border-bottom: none;
+}
+
+.schedule h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+  color: var(--text);
+}
+
+.schedule p {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+
+/* The core's sentence follows a name in the chat ("Water: every hour, …"); under a heading it starts a sentence. */
+.schedule-what {
+  font-size: 14px;
+}
+
+.schedule-what::first-letter {
+  text-transform: uppercase;
+}
+
+.schedule-status {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.schedule[data-paused="true"] .schedule-status {
+  color: var(--warning-text);
+}
+
+.schedule-fact,
+.schedule-result {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.schedule-result:empty {
+  display: none;
+}
+
+.schedule-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 4px;
+}
+
+.schedule-confirm {
+  flex-basis: 100%;
+  font-size: 14px;
+}
+
+button.danger {
+  border-color: var(--warning-text);
+  background: var(--warning-surface);
+  color: var(--warning-text);
+}
+
+.schedule-empty p {
+  margin: 0 0 4px;
+}
+
+/* Settings › Your assistant: a row of pictures to pick from, and the ways of talking as one row of choices. */
+.settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.settings-field input[type="text"] {
+  width: 100%;
+  max-width: 320px;
+}
+
+.settings-field .settings-label {
+  margin: 0;
+  font-weight: 600;
+}
+
+.assistant-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+button.assistant-picture-choice {
+  width: 48px;
+  min-height: 48px;
+  padding: 2px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+}
+
+button.assistant-picture-choice img {
+  display: block;
+  width: 40px;
+  height: 40px;
+  margin: auto;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+button.assistant-picture-choice[aria-checked="true"] {
+  border-color: var(--accent);
+}
+
+/* A row of choices, one picked: the ways of talking, the mail providers. */
+.assistant-tones,
+.email-providers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+button.assistant-tone[aria-checked="true"],
+button.email-provider[aria-checked="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.assistant-suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.assistant-suggestion button.link,
+.settings-field button.link {
+  min-height: 0;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.assistant-confirm:empty {
+  display: none;
+}
+
+.assistant-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.assistant-confirm p {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 14px;
+}
+
+/* Settings › About's Go back question, in place of its buttons (step 6). */
+.settings-confirm {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.settings-confirm p {
+  margin: 0;
+}
+
+/* Bring in from another assistant: the sources as cards, the preview as a checklist, every file accounted for. */
+.import-sources,
+.import-items,
+.import-past,
+.import-outcomes,
+.import-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-source {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.import-source h3,
+.import-title {
+  margin: 0;
+  font-size: 16px;
+  color: var(--text);
+}
+
+.import-source p {
+  margin: 0;
+}
+
+.import-source textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--text);
+  font: inherit;
+}
+
+.import-question {
+  max-height: 160px;
+  overflow: auto;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 13px;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.import-items li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 6px 0;
+}
+
+.import-items input {
+  margin-top: 3px;
+}
+
+.import-items label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.import-from,
+.import-why {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.import-past li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+}
+
+.import-outcomes li,
+.import-files li {
+  padding: 3px 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+/* A line, and under it what came of it: as the preview's items read. */
+.import-outcomes li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* The memory file, said once under its heading. */
+.import-file-note {
+  margin: -6px 0 6px;
+}
+
+.import-details {
+  margin: 10px 0;
+}
+
+.import-details summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.import-key-question {
+  font-size: 16px;
+}
+
+/* The import's preview is a long checklist: a wider sheet, above phone width only (a phone's fills the window). */
+@media (min-width: 481px) {
+  dialog#imports {
+    width: min(640px, calc(100vw - 32px));
+  }
+}
+
+/* Where the Log jumped to, marked for a moment. */
+.jumped {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 8px;
+  transition: outline-color 1.2s;
+}
+
+/* Telegram's pairing: BotFather's steps in order, then the QR code centered on its own white square. */
+.telegram-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+
+.telegram-steps p,
+.telegram-steps label {
+  display: block;
+  margin: 0 0 6px;
+}
+
+.settings-wide-input {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--text);
+  font: inherit;
+}
+
+.telegram-pairing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+
+img.qr {
+  width: 220px;
+  height: 220px;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.telegram-link button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+/* OpenRouter's "Any model…": a search box over a short list, the column's width. */
+.any-model {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.any-model-search,
+.any-model-list {
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--text);
+  font: inherit;
+}
+
+.any-model-search {
+  min-height: 40px;
+}
+
+/* Long option text ("Balanced · Claude Sonnet 5.5 · a reminder: about 2¢") never past the dialog's edge. */
+select.settings-wide {
+  width: 100%;
+  max-width: 100%;
+}
+
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.settings-actions button.link {
+  min-height: 0;
+  padding: 4px 0;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.settings-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.settings-switch input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+}
+
+.settings-feedback {
+  margin: 4px 0 0;
+  font-size: 13px;
+  min-height: 0;
+}
+
+.settings-feedback:empty {
+  display: none;
+}
+
+.settings-feedback[data-kind="saved"] {
+  color: var(--accent);
+}
+
+.settings-feedback[data-kind="failed"] {
+  color: var(--warning-text);
+}
+
+.settings-about {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.settings-about a {
+  color: var(--muted);
+}
+
+/* Notices sit above the thread, never scrolled away. */
+.notices:empty {
+  display: none;
+}
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.notice p {
+  margin: 0;
+  flex: 1 1 260px;
+}
+
+.notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* The update line's What's new, folded under it (step 6), and What's new on a new version's first open. */
+.update-notes {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+
+.update-notes li + li {
+  margin-top: 4px;
+}
+
+.update-hint {
+  display: block;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* A button that reads as part of its sentence ("…, or restart now"). */
+button.link-button {
+  display: inline;
+  min-height: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  line-height: inherit;
+  vertical-align: baseline;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* A line the app itself says in the thread (a security update's restart): centered, as a fresh start is. */
+.app-note span {
+  max-width: 70%;
+  text-align: center;
+}
+
+/* The thread. */
+main {
+  flex: 1;
+  overflow-y: auto;
+  /* Room for a scrollbar on both sides, so the thread's column keeps the header's edges when one shows. */
+  scrollbar-gutter: stable both-edges;
+}
+
+.thread {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 24px;
+  padding-bottom: 24px;
+}
+
+.welcome,
+.state-box,
+.state-line {
+  margin: auto 0;
+  padding: 48px 0;
+  text-align: center;
+  color: var(--muted);
+}
+
+.welcome h1,
+.state-box h1 {
+  margin: 0 0 8px;
+  font-size: 20px;
+  color: var(--text);
+}
+
+.welcome p,
+.state-box p {
+  max-width: 440px;
+  margin: 0 auto 16px;
+}
+
+/* The starter jobs: equal cards in rows, the last row centered under the others. */
+.starters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.starters li {
+  display: flex;
+  flex: 1 1 200px;
+  max-width: 236px;
+}
+
+/* On a phone, one job a row across the whole column, the composer's edges. */
+@media (max-width: 520px) {
+  .starters li {
+    max-width: none;
+  }
+}
+
+button.starter {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 72px;
+  padding: 12px 14px;
+  text-align: left;
+  background: var(--surface);
+}
+
+.starter-title {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.starter-line {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* The example card reads exactly as a real one: the column's full width, the jobs' edges, left-aligned. */
+.example-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 28px 0 0;
+  text-align: left;
+  color: var(--text);
+}
+
+.welcome .example-card p {
+  max-width: none;
+  margin: 0;
+}
+
+.example-label,
+.example-note {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.message {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* The assistant's replies: its picture beside them, the words beside the picture (Settings › Your assistant). */
+.message.surehand {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+
+.assistant-picture {
+  width: 24px;
+  height: 24px;
+  margin-top: 1px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.message-body {
+  min-width: 0;
+}
+
+.message.person {
+  align-self: flex-end;
+  max-width: 85%;
+  text-align: right;
+}
+
+.message.person .said {
+  display: inline-block;
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 16px;
+  background: var(--accent-soft);
+  text-align: left;
+  white-space: pre-wrap;
+}
+
+.via {
+  margin: 0 0 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.reply p {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+}
+
+.reply p:last-child,
+.reply ul:last-child,
+.reply ol:last-child {
+  margin-bottom: 0;
+}
+
+.reply ul,
+.reply ol {
+  margin: 0 0 8px;
+  padding-left: 1.4em;
+}
+
+.reply li {
+  margin: 2px 0;
+}
+
+.reply pre,
+.card-content {
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow-x: auto;
+  white-space: pre-wrap;
+  font-size: 13px;
+}
+
+code {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.92em;
+}
+
+/* A card: what hubnx Agent asks to do, and the buttons that answer it. */
+.card {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+/* On the card's own surface, what it would send stands on the page's color, in the reading font: monospace is for
+   commands and code only. */
+.card .card-content {
+  background: var(--background);
+  font-family: inherit;
+  font-size: inherit;
+}
+
+/* Under the message box: this month's spend, or who pays. */
+.meter {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: right;
+}
+
+/* "Manage usage" beside "Using your ChatGPT plan": a link in the line's own size, not a button. */
+.meter button.link {
+  min-height: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* The first run and switching AI: three equal choices side by side from tablet width, stacked on a phone; a chosen
+   key or this computer opens alone. */
+.welcome-screen,
+.choose-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px 0;
+  width: 100%;
+}
+
+.welcome-screen {
+  align-items: center;
+  text-align: center;
+  padding-top: 48px;
+}
+
+.welcome-screen h1,
+.choose-screen h1 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.welcome-line {
+  margin: 0;
+  max-width: 440px;
+  font-size: 16px;
+}
+
+.welcome-actions,
+.choose-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.welcome-actions {
+  justify-content: center;
+  margin-top: 8px;
+}
+
+.choose-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.choose-card h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+/* Focused when a screen opens (for a screen reader's start), never ringed: it isn't something to press. */
+.screen-heading:focus {
+  outline: none;
+}
+
+.choose-options {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+/* Side by side, each choice's title, cost, line and button share a row with the others', however the words wrap. */
+@media (min-width: 640px) {
+  .choose-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 0;
+  }
+
+  .choose-option {
+    display: grid;
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+    row-gap: 6px;
+  }
+}
+
+.choose-option-action {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+/* Narrower than other buttons, so "Continue with ChatGPT" keeps to one line in a third of the column. */
+.choose-option-action button {
+  width: 100%;
+  padding: 0 8px;
+  font-size: 15px;
+}
+
+.choose-cost {
+  margin: 0;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.choose-in-use {
+  margin: 0;
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--background);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.choose-model {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+}
+
+button.back {
+  min-height: 36px;
+  padding: 0 10px;
+  margin-left: -10px;
+  border-color: transparent;
+}
+
+.choose-line,
+.choose-detail {
+  margin: 0;
+}
+
+.choose-help {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.choose-label {
+  margin-top: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.choose-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.choose-card input,
+.choose-card select {
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--text);
+  font: inherit;
+}
+
+.choose-card input[type="password"],
+.choose-card select.choose-wide {
+  width: 100%;
+}
+
+.choose-card input[type="number"] {
+  width: 110px;
+}
+
+.choose-card progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.choose-reason,
+.choose-error {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--warning-surface);
+  color: var(--warning-text);
+}
+
+/* Where the person started fresh: one ongoing conversation, marked. */
+.fresh-start {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.fresh-start::before,
+.fresh-start::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--border);
+}
+
+/* The notifications offer, in the thread under the first card that waits. */
+.nudge {
+  margin-top: -6px;
+  padding: 12px 16px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+}
+
+.nudge p {
+  margin: 0;
+}
+
+.nudge-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 6px;
+}
+
+.nudge-note {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.card[data-waiting="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.card-facts,
+.card-deadline {
+  margin: 0 0 8px;
+  color: var(--muted);
+}
+
+.card-deadline {
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+
+/* Two verbs of one weight: neither is the default (v1-screens.md › Step 1). */
+.card-actions button.card-yes {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.card-again {
+  margin-top: 12px;
+}
+
+/* "Always …" sits apart from the pair, naming its scope. */
+.card-always {
+  margin-top: 8px;
+}
+
+.card-always button {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+
+.card[data-outcome="done"] .card-ended {
+  color: var(--accent);
+}
+
+.card[data-outcome="failed"] .card-ended,
+.card[data-outcome="may_have_run"] .card-ended {
+  color: var(--warning-text);
+}
+
+/* The receipt under a reply: what was done, from the log, and what it cost. */
+.receipt {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.receipt ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.receipt li {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 4px;
+}
+
+.receipt-mark {
+  flex: none;
+  width: 1em;
+  text-align: center;
+}
+
+.receipt li[data-kind="done"] .receipt-mark {
+  color: var(--accent);
+}
+
+.receipt li[data-kind="not_done"] .receipt-mark,
+.receipt li[data-kind="failed"] .receipt-mark,
+.receipt li[data-kind="may_have_run"] .receipt-mark {
+  color: var(--warning-text);
+}
+
+.receipt-cost {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.card-summary {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.card-detail,
+.card-ended {
+  margin: 0 0 8px;
+  color: var(--muted);
+}
+
+.card-warning {
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--warning-surface);
+  color: var(--warning-text);
+}
+
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* A card's link to the setting it's about ("Change the cap"): text, not a third button. */
+.card-link {
+  margin: 4px 0 0;
+}
+
+.card-link button.link {
+  min-height: 0;
+  padding: 4px 0;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-size: 14px;
+  text-decoration: underline;
+}
+
+/*
+ * A pair of answers (a card's, an offer's, a confirmation's) has equal weight: side by side from tablet width up, and on
+ * a phone both stacked at the full width, the same size, in the same order (v1-step3.md › Step 3's fresh review).
+ * One rule for every pair.
+ */
+@media (max-width: 599px) {
+  .card-actions,
+  .nudge-actions,
+  .button-pair {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .card-actions > button,
+  .nudge-actions > button,
+  .button-pair > button {
+    width: 100%;
+  }
+}
+
+/* A long verb ("Finish just this task, up to $1 more") wraps on a phone: room above and below its lines. */
+.card-actions button {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.card-ended {
+  margin: 8px 0 0;
+  font-weight: 600;
+}
+
+/* The message box, and above it what's working with its Stop. */
+.composer-bar {
+  flex: none;
+  padding: 12px 0 16px;
+  border-top: 1px solid var(--border);
+}
+
+.working {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  color: var(--muted);
+}
+
+.working[hidden] {
+  display: none;
+}
+
+.working-words {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pulse {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    animation: none;
+  }
+}
+
+.composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.composer textarea {
+  flex: 1;
+  min-height: 44px;
+  max-height: 200px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+  color: var(--text);
+  font: inherit;
+  resize: none;
+  /* Grows with what's typed (main.ts › fitMessage) and scrolls only past its tallest. */
+  overflow-y: hidden;
+}
+
+.composer textarea:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* Ticks and choices in the brand's green, not the browser's blue (4a's review). */
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent);
+}
+
+/* The Memory sheet: each line with its story under it and its two actions; the changes; the persona as written. */
+.memory-status:empty {
+  display: none;
+}
+
+.memory-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 14px;
+}
+
+.memory-status p {
+  margin: 0;
+}
+
+.memory-room {
+  margin: -6px 0 6px;
+}
+
+.memory-lines,
+.memory-change-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.memory-line,
+.memory-change-list li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.memory-line:last-child,
+.memory-change-list li:last-child {
+  border-bottom: none;
+}
+
+.memory-words {
+  font-size: 15px;
+}
+
+.memory-actions {
+  display: flex;
+  gap: 16px;
+}
+
+.memory-line .import-from button.link,
+.memory-actions button.link,
+.memory-status button.link,
+.memory-change-list button.link,
+.memory-persona button.link {
+  /* A tap target at least 24 px tall (step 4's review, memory 14). */
+  min-height: 24px;
+  padding: 3px 0;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-size: 13px;
+  text-decoration: underline;
+}
+
+.memory-add {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 0 0;
+}
+
+.memory-file > .memory-actions {
+  padding-top: 6px;
+}
+
+.memory-edit {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--text);
+  font: inherit;
+}
+
+.memory-persona-text {
+  max-height: 200px;
+  overflow: auto;
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 14px;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+/* Where else a forgotten line still is: the copies, each ticked, inside the notice. */
+.memory-also {
+  flex-basis: 100%;
+}
+
+.memory-copies {
+  flex-basis: 100%;
+}
+
+/* Ticked lists: memory's copies to delete, and what "Delete all of hubnx Agent's data" deletes (step 6). */
+.memory-copy-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.memory-copy-list li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+
+.memory-copy-list input {
+  margin-top: 3px;
+}
+
+.memory-copy-list label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.memory-confirm p {
+  margin: 8px 0 0;
+}
+
+.removal-always,
+.removal-outside {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.removal-outside {
+  margin-bottom: 8px;
+  color: var(--muted);
+}
+
+/* Settings › Email: the provider's steps, the two servers for another provider, where read mail goes. */
+.email-steps {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+
+.email-server-row {
+  display: flex;
+  gap: 8px;
+}
+
+.email-server-row .settings-wide-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.email-port {
+  width: 88px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--text);
+  font: inherit;
+}
+
+.email-goes-to {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 14px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* A send card's text being edited (v1-screens.md › Step 5): the box as wide as the text it replaced. */
+.card-editor {
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+
+.card-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* A card's lead line: an email's subject, between its title and its text (v1-step5.md › decision 5). */
+.card-lead {
+  margin: -4px 0 8px;
+  font-size: 15px;
+}
+
+/* One card for a batch: each item ticked, as its own card would show it (v1-screens.md › Step 5). */
+.card-batch {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.card-batch li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.card-batch input {
+  margin-top: 3px;
+}
+
+.card-batch-summary {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
+/* Send feedback and Send the log (feedback-view.ts). */
+.settings-choices { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 8px 0 4px; padding: 0; border: 0; }
+.settings-choices legend { margin-bottom: 6px; padding: 0; color: var(--muted); font-size: 14px; }
+.settings-choice { display: inline-flex; align-items: center; gap: 6px; }
+#feedback-message,
+#feedback-email { box-sizing: border-box; width: 100%; margin-bottom: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); color: var(--text); font: inherit; }
+#feedback-message { min-height: 6rem; resize: vertical; }
+.feedback-log { max-height: 220px; margin: 6px 0; padding: 8px 10px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; color: var(--muted); font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }

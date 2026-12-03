@@ -1,0 +1,106 @@
+# Step 7's packaged copies (docs/decisions/v1-step7.md › Built in order, 3), on GitHub's free Windows 11 runner
+# (25H2, above MXC's floor), with the x64 build as hubnx Agent ships it, under emulation:
+# - the installer's copy (a check build, installed silently for the user): `--sandbox-self-test` by its main process,
+#   then opened in the background, where its core process must report its sandbox ready;
+# - the Store's copy (the MSIX, test identity, test-signed): `--sandbox-self-test` run inside its package, where
+#   Windows redirects AppData, so the data folder's real place is tried too.
+# Each self-test runs a command and must find a decoy in the data folder refused. Started by hand only
+# (`gh workflow run windows-packaged-sandbox.yml`): the org's included minutes, shared with hubnx's own CI.
+name: Windows packaged sandbox
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  packaged:
+    runs-on: windows-11-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: pnpm, the version this Mac uses
+        run: corepack enable; corepack prepare pnpm@12.15.0 --activate
+
+      - name: The workspace's packages
+        run: pnpm install --frozen-lockfile
+
+      - name: The installer's check build, x64
+        working-directory: app
+        run: |
+          pnpm build
+          node scripts/package.ts win-x64 --check
+
+      - name: Installed silently for this user
+        run: |
+          $installer = Get-ChildItem local/release/win-x64 -Filter "hubnx-agent-*-win-x64.exe" | Select-Object -First 1
+          Start-Process $installer.FullName -ArgumentList "/S" -Wait
+          $program = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter "hubnx Agent Check.exe" | Select-Object -First 1
+          if (-not $program) { throw "The installer's copy isn't installed" }
+          "PROGRAM=$($program.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Output "installed: $($program.FullName)"
+
+      - name: The installer's copy runs a command in its sandbox, its data refused (main process)
+        run: |
+          Start-Process $env:PROGRAM -ArgumentList "--sandbox-self-test" -RedirectStandardOutput self-test.txt -RedirectStandardError self-test-errors.txt -Wait -NoNewWindow
+          $said = (Get-Content self-test.txt, self-test-errors.txt) | Where-Object { $_ -like "surehand_sandbox_self_test*" } | Select-Object -First 1
+          Write-Output $said
+          if ($said -notlike "surehand_sandbox_self_test ran: exit 0*data refused*tool server answered*") { Get-Content self-test.txt, self-test-errors.txt; throw "The installer's copy's sandbox didn't pass" }
+
+      - name: The installer's copy opened, its core process with its sandbox ready
+        run: |
+          $data = "$env:APPDATA\hubnx Agent Check"
+          New-Item -ItemType Directory -Force $data | Out-Null
+          $settings = @{ route = "lmstudio"; model = "scripted"; monthlyCapUsd = 10; timeZone = "UTC"; toolsFolder = "$env:USERPROFILE\hubnx Agent Check files"; conversation = 1 } | ConvertTo-Json
+          Set-Content "$data\settings.json" $settings -Encoding utf8NoBOM
+          $app = Start-Process $env:PROGRAM -ArgumentList "--background" -RedirectStandardOutput app.txt -RedirectStandardError app-errors.txt -PassThru -NoNewWindow
+          # The core records each start's sandbox in the data folder, for the Log's Details (core/src/running/sandbox-starts.ts).
+          $starts = "$data\sandbox-starts.jsonl"
+          for ($i = 0; $i -lt 90 -and -not (Test-Path $starts); $i++) { Start-Sleep -Seconds 1 }
+          Start-Sleep -Seconds 2
+          Stop-Process -Name "hubnx Agent Check" -Force -ErrorAction SilentlyContinue
+          if (-not (Test-Path $starts)) { Get-Content app.txt, app-errors.txt -Tail 80 -ErrorAction SilentlyContinue; throw "The core never recorded its sandbox's start" }
+          $start = Get-Content $starts | Select-Object -Last 1
+          Write-Output "the core's sandbox: $start"
+          if ($start -notmatch '"ready":true') { throw "The core's sandbox didn't start" }
+
+      - name: The Store's MSIX, made with the test identity
+        working-directory: app
+        run: node scripts/package.ts win-store --test-identity
+
+      - name: The MSIX test-signed and installed
+        shell: powershell
+        run: |
+          $package = Get-ChildItem local/release/win-store -Filter *.appx | Select-Object -First 1
+          $certificate = New-SelfSignedCertificate -Type Custom -Subject "CN=00000000-0000-0000-0000-000000000000" -KeyUsage DigitalSignature -FriendlyName "hubnx Agent check" -CertStoreLocation "Cert:\CurrentUser\My" -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+          $password = ConvertTo-SecureString -String "check-only" -Force -AsPlainText
+          Export-PfxCertificate -Cert $certificate -FilePath check.pfx -Password $password | Out-Null
+          Import-PfxCertificate -FilePath check.pfx -CertStoreLocation Cert:\LocalMachine\TrustedPeople -Password $password | Out-Null
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter signtool.exe | Where-Object { $_.FullName -match "x64|arm64" } | Select-Object -Last 1
+          & $signtool.FullName sign /fd SHA256 /f check.pfx /p check-only $package.FullName
+          Add-AppxPackage -Path $package.FullName
+          $installed = Get-AppxPackage -Name "HubNexus.hubnxAgent.Placeholder"
+          Write-Output "installed: $($installed.PackageFullName) at $($installed.InstallLocation)"
+
+      - name: The Store's copy runs a command in its sandbox, its data refused at both places (inside its package)
+        shell: powershell
+        run: |
+          $installed = Get-AppxPackage -Name "HubNexus.hubnxAgent.Placeholder"
+          $program = Join-Path $installed.InstallLocation "app\hubnx Agent.exe"
+          $out = Join-Path $env:RUNNER_TEMP "store-self-test.txt"
+          Invoke-CommandInDesktopPackage -PackageFamilyName $installed.PackageFamilyName -AppId "hubnxAgent" -Command "cmd.exe" -Args "/d /c `"`"$program`" --sandbox-self-test > `"$out`" 2>&1`""
+          for ($i = 0; $i -lt 90 -and -not ((Test-Path $out) -and ((Get-Content $out -ErrorAction SilentlyContinue) -match "surehand_sandbox_self_test")); $i++) { Start-Sleep -Seconds 1 }
+          $said = (Get-Content $out -ErrorAction SilentlyContinue) | Where-Object { $_ -like "surehand_sandbox_self_test*" } | Select-Object -First 1
+          Write-Output $said
+          # Its data folder is where Windows really keeps it, the package's LocalCache (realpath gives that place).
+          if ($said -notlike "surehand_sandbox_self_test ran: exit 0*data refused at *\Packages\*\LocalCache\*tool server answered*") { Get-Content $out -ErrorAction SilentlyContinue; throw "The Store's copy's sandbox didn't pass" }

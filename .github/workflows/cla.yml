@@ -1,0 +1,42 @@
+# The contributor license agreement (docs/cla/, CONTRIBUTING.md): on a pull request, every commit author must have signed
+# or be exempt (.github/cla-exempt.json, or write access here); a comment that is exactly the sentence records the
+# signature. pull_request_target runs this repository's own base branch, never the pull request's code: the checkout
+# below is the default branch, and app/scripts/cla.ts only reads the pull request through GitHub's API. Comment text
+# reaches the script through the environment, never into a run line.
+name: CLA
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write # the signatures, on their own branch (cla-signatures)
+  pull-requests: write # one comment asking to sign
+  statuses: write # the pull request's "CLA" status
+
+jobs:
+  cla:
+    # A comment counts only on a pull request; the script checks the exact sentence itself.
+    if: github.event_name == 'pull_request_target' || github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1: this repository's default branch
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Check or sign
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          COMMENTER: ${{ github.event.comment.user.login }}
+          COMMENTER_ID: ${{ github.event.comment.user.id }}
+          BODY: ${{ github.event.comment.body }}
+          COMMAND: ${{ github.event_name == 'issue_comment' && 'sign' || 'check' }}
+        run: node app/scripts/cla.ts "$COMMAND"

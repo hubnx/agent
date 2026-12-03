@@ -1,0 +1,68 @@
+# Step 7's guarantees for commands on Windows (docs/decisions/v1-step7.md › Built in order, 2), on GitHub's free
+# Windows 11 runner (25H2, above MXC's floor): core/src/tools/windows-sandbox.test.ts through the same sandbox.ts the
+# agent uses, on this machine's arm64 Node, then on x64 Node under emulation, as hubnx Agent's Windows build is x64.
+# Started by hand only (`gh workflow run windows-sandbox.yml`): the minutes come from the org's included usage,
+# shared with hubnx's own CI.
+name: Windows sandbox
+
+on:
+  workflow_dispatch:
+    inputs:
+      long_run:
+        description: "The long run only: 2,000 commands, time and kernel memory (windows-sandbox-long.test.ts)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# PowerShell, as a Windows app's own environment has it (under Git Bash, the SDK found Git's `whoami`: the gate).
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  windows-sandbox:
+    runs-on: windows-11-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: pnpm, the version this Mac uses
+        run: corepack enable; corepack prepare pnpm@12.15.0 --activate
+
+      - name: The core's packages (both chips' native modules, by pnpm-workspace.yaml)
+        run: pnpm install --frozen-lockfile --filter "@surehand/core..."
+
+      - name: The long run, on this machine's arm64 Node
+        if: inputs.long_run
+        working-directory: core
+        env:
+          SUREHAND_LONG_RUN: "1"
+        run: node node_modules/vitest/vitest.mjs run src/tools/windows-sandbox-long.test.ts
+
+      # vitest run by the Node setup-node put first on the PATH: `pnpm exec` would use pnpm's own Node, whatever the
+      # chip asked for (step 7's review, K2); the test asserts the chip.
+      - name: The guarantees, on this machine's arm64 Node
+        if: ${{ !inputs.long_run }}
+        working-directory: core
+        env:
+          SUREHAND_EXPECT_ARCH: arm64
+        run: node node_modules/vitest/vitest.mjs run src/tools/windows-sandbox.test.ts
+
+      - uses: actions/setup-node@v4
+        if: ${{ always() && !inputs.long_run }}
+        with:
+          node-version: 24
+          architecture: x64
+
+      - name: The guarantees again, on x64 Node under emulation, as hubnx Agent ships
+        if: ${{ always() && !inputs.long_run }}
+        working-directory: core
+        env:
+          SUREHAND_EXPECT_ARCH: x64
+        run: node node_modules/vitest/vitest.mjs run src/tools/windows-sandbox.test.ts

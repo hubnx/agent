@@ -1,0 +1,4 @@
+// Memory's public surface: the plain files, one line changed at a time, and search on this computer.
+export { changedSince, forgetUndoDays, forgottenMarker, isForgottenMarker, isMemoryLineFile, type MemoryAuthor, type MemoryChange, type MemoryLineFile } from "./changes.ts";
+export { addLines, appendNote, bare, changeLine, letForgottenGo, memoryChanges, readMemoryText, undoMemoryChange, type LineProblem, withMemoryLock, writeWholeFile, type UndoResult, memoryFileNames, memoryFolder, memoryForPrompt, memoryLimits, memorySection, personaBlockOf, personaFits, readMemory, replacePersona, writePersonaBlock, writePersonaOwn, restoreMemoryFile, roomLeft, searchMemory, termsOf, type LineChange, type LinesAdded, type MemoryFile, type MemoryFileName, type SearchHit } from "./files.ts";
+export { memoryFileTitles, memoryView, type MemoryChangeView, type MemoryLineView, type MemorySource, type MemoryView } from "./view.ts";

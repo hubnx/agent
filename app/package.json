@@ -1,0 +1,39 @@
+{
+  "name": "@surehand/app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/electron/main.cjs",
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "^24.0.0",
+      "onFail": "download"
+    }
+  },
+  "scripts": {
+    "build": "vite build && vite build -c electron/vite.config.ts --mode main && vite build -c electron/vite.config.ts --mode preload && vite build -c electron/vite.config.ts --mode core",
+    "dev": "pnpm build && node scripts/start.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "screens": "pnpm build && node scripts/screens.ts",
+    "check:core-in-electron": "node scripts/core-in-electron.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sandbox-runtime": "0.0.81",
+    "@microsoft/mxc-sdk": "1.1.0",
+    "electron-updater": "6.8.11",
+    "uqr": "0.1.3"
+  },
+  "devDependencies": {
+    "@electron/fuses": "1.8.0",
+    "@surehand/core": "workspace:*",
+    "@types/node": "^24.19.2",
+    "electron": "45.3.4",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.64.1",
+    "typescript": "^7.0.2",
+    "vite": "8.3.5",
+    "vitest": "^5.0.5"
+  }
+}

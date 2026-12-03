@@ -1,0 +1,615 @@
+# OpenClaw, really installed and used, for hubnx Agent's importer.
+#
+# Installs the official OpenClaw release from npm on a throwaway GitHub runner, sets it up the way a person would
+# (without prompts), talks to it through a free local model (Ollama), and uploads its whole state folder,
+# ~/.openclaw, as the artifact `openclaw-real-install`. hubnx Agent's importer then reads that folder: proof that it
+# reads a real install, not only fixtures written from OpenClaw's source.
+#
+# The comments beside the commands give their sources in OpenClaw's docs or code; what a run proved is in
+# docs/port/imports.md › Built, 9d. Paths like docs/cli/onboard.md:309 are in OpenClaw's source at the
+# pinned commit (local/upstream/openclaw); "tag" means the same file at v2026.11.3.
+#
+# No secrets of any kind: nothing here reads a repository secret, and every credential is made up and contains
+# FAKEFAKE. The OpenAI key and the Telegram token are added only after the Gateway has stopped, so neither is ever
+# sent to OpenAI or Telegram.
+
+name: OpenClaw real install
+
+on:
+  workflow_dispatch:
+
+# None at all: nothing here needs the repository, and OpenClaw and its dependencies run on this runner with sudo and
+# the network, where third-party code could otherwise take the job's token (the 9c review).
+permissions: {}
+
+defaults:
+  run:
+    # GitHub runs this as `bash --noprofile --norc -eo pipefail`: a failing command fails its step, even inside a pipe.
+    shell: bash
+
+jobs:
+  real-install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      # npm's `latest` on 2026-11-13 and the version in the pinned copy's package.json:3. The release line is behind
+      # the pinned main in database schema: agent 27 / state 22 (tag package.json:10-13) against 42 / 40.
+      OPENCLAW_VERSION: "2026.11.3"
+      # OpenClaw needs Node >=24.16 <25 or >=26.1 (package.json:2563-2564) and recommends 24.22.1+ (docs/install/index.md:13).
+      NODE_VERSION: "24.22.3"
+      # The pnpm OpenClaw pins for itself (package.json:2566).
+      PNPM_VERSION: "12.15.0"
+      # Ollama's latest release on 2026-11-13: its release file for this version is fetched and checked below.
+      OLLAMA_VERSION: "0.40.16"
+      # Tool-capable with a 32K context, so it passes OpenClaw's Ollama checks (tools, >=16K context,
+      # docs/providers/ollama/setup.md:80-84), at about 400 MB.
+      OLLAMA_MODEL: "qwen2.5:0.5b"
+      OLLAMA_URL: "http://127.0.0.1:11434"
+      # OpenClaw's own opt-outs: no daily update check, update reports or feature statistics from this runner
+      # (docs/gateway/telemetry.md:289-293, 303-305). Environment only, so openclaw.json stays as a person's would.
+      OPENCLAW_NO_AUTO_UPDATE: "1"
+      DO_NOT_TRACK: "1"
+      # The only credentials the run ever holds, all made up. The secret scan counts a match as fake only when it is
+      # one of these exactly, never just because it contains FAKEFAKE (the 9c review).
+      FAKE_GATEWAY_TOKEN: surehand-FAKEFAKE-gateway-token-not-secret
+      FAKE_OPENAI_KEY: sk-proj-FAKEFAKEFAKEFAKE-surehand-import-test-not-a-real-key
+      FAKE_TELEGRAM_TOKEN: "123456789:FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAK"
+      # Ollama's own release file, checked against the sha256 GitHub records for it (releases/tags/v0.40.16), in place
+      # of running its install script from the web.
+      OLLAMA_ASSET_SHA256: 87bfafb2acbc89b2e6a1be0a9043de6aa75fb450696f86bc426e65fc448f788d
+
+    steps:
+      - name: Folders and runner facts
+        run: |
+          out="$RUNNER_TEMP/openclaw-real-install"
+          mkdir -p "$out/logs" "$RUNNER_TEMP/tools"
+          echo "OUT=$out" >> "$GITHUB_ENV"
+          echo "TOOLS=$RUNNER_TEMP/tools" >> "$GITHUB_ENV"
+          { uname -a; echo "cpus: $(nproc)"; free -h; df -h "$HOME"; } | tee "$out/logs/runner.txt"
+
+      - name: Write the helper scripts
+        # Kept outside ~/.openclaw so nothing of ours lands in the state folder.
+        run: |
+          cat > "$TOOLS/say.sh" <<'EOF'
+          #!/usr/bin/env bash
+          # say.sh <log-name> <openclaw agent options...>: one turn through the running Gateway, its JSON kept in the logs.
+          # The hard-kill backstop around the CLI is the one docs/cli/agent.md:446 recommends for wrappers.
+          # A turn that ran but ended in a model error exits 1 with a JSON result (agent.md:28): its transcript is
+          # still real, so that is a warning. No result at all (Gateway down, timeout) fails the step.
+          set -uo pipefail
+          name="$1"; shift
+          timeout -k 60 1200 openclaw agent --agent main --timeout 1080 --json "$@" \
+            > "$OUT/logs/$name.json" 2> "$OUT/logs/$name.stderr.log"
+          status=$?
+          head -c 3000 "$OUT/logs/$name.json"; echo
+          if [ "$status" -ne 0 ]; then
+            cat "$OUT/logs/$name.stderr.log"
+            if [ ! -s "$OUT/logs/$name.json" ]; then
+              echo "::error::$name: openclaw agent gave no result (status $status)"
+              exit 1
+            fi
+            echo "::warning::$name ended with status $status; its transcript still counts (logs/$name.json)"
+          fi
+          EOF
+          chmod +x "$TOOLS/say.sh"
+
+          cat > "$TOOLS/fill-user-directives.mjs" <<'EOF'
+          // fill-user-directives.mjs <USER.md> <date>: what the seeded template asks a person to do (tag
+          // docs/reference/templates/USER.md:26-32): replace the placeholder directive with real ones, each under an
+          // "observed" line. Appends instead when the placeholder is gone, and creates the file when it is missing.
+          import { existsSync, readFileSync, writeFileSync } from "node:fs";
+
+          const [path, today] = process.argv.slice(2);
+          const directives = ["Always call me Sam.", "Prefer short answers: three bullet points at most.", "Never suggest meat dishes: I am vegetarian."]
+            .map((directive) => `<!-- observed: ${today} | status: active -->\n\n- ${directive}\n`)
+            .join("\n");
+          // 2026.11.3's template marks the placeholder with an observed line; the pinned main's has none.
+          const placeholders = [/<!-- observed: YYYY-MM-DD \| status: active -->\s*- Prefer \.\.\.\n/, /^- Prefer \.\.\.\n/m];
+          const before = existsSync(path) ? readFileSync(path, "utf8") : null;
+          const placeholder = before === null ? undefined : placeholders.find((shape) => shape.test(before));
+          if (before === null) {
+            writeFileSync(path, `# USER.md - User Model\n\n## Directives\n\n${directives}`);
+            console.log("USER.md was missing: created it");
+          } else if (placeholder) {
+            writeFileSync(path, before.replace(placeholder, directives));
+            console.log("USER.md: replaced the template's placeholder directive");
+          } else {
+            writeFileSync(path, `${before.trimEnd()}\n\n${directives}`);
+            console.log("USER.md: no placeholder found, appended the directives");
+          }
+          EOF
+
+          cat > "$TOOLS/telegram-by-hand.mjs" <<'EOF'
+          // telegram-by-hand.mjs <openclaw.json> <token>: the hand edit the Telegram guide documents
+          // (docs/channels/telegram/setup.md:31-43). Used only when `openclaw channels add` refuses.
+          import { readFileSync, writeFileSync } from "node:fs";
+
+          const [path, token] = process.argv.slice(2);
+          // OpenClaw writes plain JSON; a JSON5 file would make this throw, which is the loud failure we want.
+          const config = JSON.parse(readFileSync(path, "utf8"));
+          config.channels ??= {};
+          config.channels.telegram = { ...config.channels.telegram, enabled: true, botToken: token, dmPolicy: "pairing" };
+          writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`);
+          EOF
+
+          cat > "$TOOLS/inventory.mjs" <<'EOF'
+          // inventory.mjs <state-folder>: every file with its size and sha256 prefix, then each SQLite database's
+          // user_version and the row count of each non-empty table: what the importer will meet, in one listing.
+          // Run it on an extracted copy: opening a database can create -wal and -shm files beside it.
+          import { createHash } from "node:crypto";
+          import { lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
+          import { join, relative } from "node:path";
+          import { DatabaseSync } from "node:sqlite";
+
+          const [root] = process.argv.slice(2);
+          const files = [];
+          (function walk(path) {
+            const stat = lstatSync(path);
+            if (stat.isDirectory()) for (const name of readdirSync(path).sort()) walk(join(path, name));
+            else files.push({ path, stat });
+          })(root);
+
+          console.log("bytes       sha256 prefix     path");
+          const databases = [];
+          for (const { path, stat } of files) {
+            const name = relative(root, path);
+            if (stat.isSymbolicLink()) {
+              console.log(`${"link".padStart(10)}  ${"".padEnd(16)}  ${name} -> ${readlinkSync(path)}`);
+              continue;
+            }
+            const bytes = readFileSync(path);
+            console.log(`${String(stat.size).padStart(10)}  ${createHash("sha256").update(bytes).digest("hex").slice(0, 16)}  ${name}`);
+            if (bytes.subarray(0, 15).toString("latin1") === "SQLite format 3" && bytes[15] === 0) databases.push(path);
+          }
+          for (const path of databases) {
+            console.log(`\n${relative(root, path)}`);
+            try {
+              const database = new DatabaseSync(path);
+              console.log(`  user_version ${database.prepare("PRAGMA user_version").get().user_version}`);
+              for (const { name } of database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all()) {
+                try {
+                  const { rows } = database.prepare(`SELECT count(*) AS rows FROM "${name.replaceAll('"', '""')}"`).get();
+                  if (rows > 0) console.log(`  ${String(rows).padStart(7)}  ${name}`);
+                } catch (error) {
+                  console.log(`  unreadable  ${name}: ${error.message}`);
+                }
+              }
+              database.close();
+            } catch (error) {
+              console.log(`  cannot open: ${error.message}`);
+            }
+          }
+          EOF
+
+          cat > "$TOOLS/scan-secrets.mjs" <<'EOF'
+          // scan-secrets.mjs <folder>...: fails when a folder holds anything shaped like a real credential.
+          // The run plants only made-up values (the job's FAKE_* settings): a match one of them holds is listed as "fake"
+          // (proof the scan reads the places OpenClaw keeps keys) and never fails. Private keys OpenClaw generates on the
+          // runner (a device identity) are listed as "runner": real, but they identify only this throwaway machine.
+          // Files are read as raw bytes; SQLite values and .zst/.gz files are also read decompressed, because OpenClaw
+          // stores large transcript rows zstd-compressed.
+          import { lstatSync, readdirSync, readFileSync } from "node:fs";
+          import { join } from "node:path";
+          import { DatabaseSync } from "node:sqlite";
+          import { gunzipSync, zstdDecompressSync } from "node:zlib";
+
+          // Fake only when a planted value holds the match: anything else that merely contains FAKEFAKE is real.
+          const planted = [process.env.FAKE_GATEWAY_TOKEN, process.env.FAKE_OPENAI_KEY, process.env.FAKE_TELEGRAM_TOKEN].filter(Boolean);
+          const credentialShapes = [
+            ["OpenAI API key", /(?<![A-Za-z0-9])sk-(?!ant-)(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}/g],
+            ["Anthropic API key", /(?<![A-Za-z0-9])sk-ant-[A-Za-z0-9_-]{20,}/g],
+            ["GitHub token", /(?<![A-Za-z0-9])(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})/g],
+            ["AWS access key id", /(?<![A-Z0-9])(?:AKIA|ASIA)[0-9A-Z]{16}(?![A-Z0-9])/g],
+            ["Google API key", /(?<![A-Za-z0-9])AIza[0-9A-Za-z_-]{35}/g],
+            ["Slack token", /(?<![A-Za-z0-9])xox[abprs]-[A-Za-z0-9-]{10,}/g],
+            ["Hugging Face token", /(?<![A-Za-z0-9])hf_[A-Za-z0-9]{30,}/g],
+            ["Telegram bot token", /(?<![0-9])[0-9]{8,10}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/g],
+            ["JSON web token", /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g],
+            ["key written as a field", /"(?:apiKey|api_key|accessToken|access_token|refreshToken|refresh_token|botToken|password|secret)"\s*:\s*"([^"]{16,})"/g],
+          ];
+          const runnerKeyShapes = [
+            ["private key block", /-----BEGIN [A-Z ]*PRIVATE KEY-----/g],
+            ["private key field", /"(?:privateKey|private_key|secretKey|privateKeyPem)"\s*:\s*"[^"]{16,}"/g],
+          ];
+          const findings = [];
+
+          const mask = (value) => `${value.slice(0, 7)}...${value.slice(-4)} (${value.length} chars)`;
+          function scanText(text, where) {
+            for (const [label, shape] of credentialShapes) {
+              for (const match of text.matchAll(shape)) {
+                const value = match[1] ?? match[0];
+                // OpenClaw's own markers where it has already hidden a value ("__OPENCLAW_…__"): listed, not failed.
+                const kind = planted.some((fake) => fake.includes(value)) ? "fake" : /^__[A-Z0-9_]+__$/.test(value) ? "placeholder" : "real";
+                findings.push({ kind, label, where, sample: mask(value) });
+              }
+            }
+            for (const [label, shape] of runnerKeyShapes) {
+              for (const _ of text.matchAll(shape)) findings.push({ kind: "runner", label, where, sample: "" });
+            }
+          }
+          function decompressed(bytes, where) {
+            try {
+              if (bytes[0] === 0x28 && bytes[1] === 0xb5 && bytes[2] === 0x2f && bytes[3] === 0xfd) return zstdDecompressSync(bytes);
+              if (bytes[0] === 0x1f && bytes[1] === 0x8b) return gunzipSync(bytes);
+            } catch (error) {
+              findings.push({ kind: "unreadable", label: `cannot decompress: ${error.message}`, where, sample: "" });
+            }
+            return null;
+          }
+          function scanDatabase(path) {
+            const database = new DatabaseSync(path);
+            try {
+              for (const { name } of database.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()) {
+                try {
+                  for (const row of database.prepare(`SELECT * FROM "${name.replaceAll('"', '""')}"`).iterate()) {
+                    for (const [column, value] of Object.entries(row)) {
+                      const where = `${path} ${name}.${column}`;
+                      if (typeof value === "string") scanText(value, where);
+                      if (value instanceof Uint8Array) {
+                        const inner = decompressed(Buffer.from(value), where);
+                        if (inner) scanText(inner.toString("latin1"), `${where} (decompressed)`);
+                      }
+                    }
+                  }
+                } catch (error) {
+                  findings.push({ kind: "unreadable", label: `table ${name}: ${error.message}`, where: path, sample: "" });
+                }
+              }
+            } finally {
+              database.close();
+            }
+          }
+          function walk(path) {
+            const stat = lstatSync(path);
+            if (stat.isSymbolicLink()) return;
+            if (stat.isDirectory()) {
+              for (const name of readdirSync(path)) walk(join(path, name));
+              return;
+            }
+            const bytes = readFileSync(path);
+            // Raw bytes also catch values left in a database's free pages or in a WAL file.
+            scanText(bytes.toString("latin1"), path);
+            const inner = decompressed(bytes, path);
+            if (inner) scanText(inner.toString("latin1"), `${path} (decompressed)`);
+            if (bytes.subarray(0, 15).toString("latin1") === "SQLite format 3" && bytes[15] === 0) {
+              try {
+                scanDatabase(path);
+              } catch (error) {
+                findings.push({ kind: "unreadable", label: `SQLite: ${error.message}`, where: path, sample: "" });
+              }
+            }
+          }
+          for (const root of process.argv.slice(2)) walk(root);
+
+          const kinds = ["real", "fake", "placeholder", "runner", "unreadable"];
+          for (const kind of kinds) {
+            for (const { label, where, sample } of findings.filter((finding) => finding.kind === kind)) {
+              console.log(`${kind} ${label}  ${sample}  in ${where}`);
+            }
+          }
+          const count = (kind) => findings.filter((finding) => finding.kind === kind).length;
+          console.log(`\n${kinds.map((kind) => `${count(kind)} ${kind}`).join(", ")}`);
+          if (count("real") > 0) {
+            console.log("::error::something shaped like a real credential was found; nothing is uploaded");
+            process.exitCode = 1;
+          }
+          EOF
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          # Exports PNPM_HOME and puts it (and its bin/) on PATH, so a global install's `openclaw` is found.
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Install OpenClaw from npm with pnpm
+        # docs/install/index.md:127-135. --allow-build=openclaw lets only OpenClaw's own install scripts run: a
+        # package-manager warning (preinstall) and a prune of stale files inside its own package (postinstall,
+        # scripts/postinstall-bundled-plugins.mjs:2-4). Every other package's build script stays blocked; the native
+        # parts (node-pty, sqlite-vec, resvg, esbuild) come as prebuilt optional packages.
+        timeout-minutes: 15
+        run: |
+          pnpm add --global --allow-build=openclaw "openclaw@${OPENCLAW_VERSION}" 2>&1 | tee "$OUT/logs/install.log"
+          command -v openclaw
+          installed="$(openclaw --version)"
+          echo "$installed" | tee "$OUT/logs/openclaw-version.txt"
+          case "$installed" in
+            *"$OPENCLAW_VERSION"*) ;;
+            *) echo "::error::expected OpenClaw $OPENCLAW_VERSION, got: $installed"; exit 1 ;;
+          esac
+          du -sh "$(pnpm root --global)" | tee -a "$OUT/logs/install.log"
+
+      - name: Install Ollama and the small model
+        timeout-minutes: 20
+        run: |
+          command -v zstd > /dev/null || { sudo apt-get update && sudo apt-get install -y zstd; }
+          # The release file, checked, then unpacked where Ollama's own install script puts it (/usr/local).
+          curl -fsSL -o "$RUNNER_TEMP/ollama.tar.zst" "https://github.com/ollama/ollama/releases/download/v${OLLAMA_VERSION}/ollama-linux-amd64.tar.zst"
+          echo "${OLLAMA_ASSET_SHA256}  $RUNNER_TEMP/ollama.tar.zst" | sha256sum --check
+          zstd -dc "$RUNNER_TEMP/ollama.tar.zst" | sudo tar -x -C /usr/local
+          rm "$RUNNER_TEMP/ollama.tar.zst"
+          nohup ollama serve > "$OUT/logs/ollama-serve.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/ollama.pid"
+          for attempt in $(seq 1 30); do
+            curl -fsS "$OLLAMA_URL/api/version" && break
+            sleep 2
+          done
+          ollama --version | tee "$OUT/logs/ollama-version.txt"
+          ollama pull "$OLLAMA_MODEL"
+          ollama show "$OLLAMA_MODEL" | tee "$OUT/logs/ollama-model.txt"
+          # Load the model once, so OpenClaw's setup check meets a warm model instead of a cold load.
+          curl -fsS "$OLLAMA_URL/api/generate" \
+            -d "{\"model\":\"$OLLAMA_MODEL\",\"prompt\":\"Say hi.\",\"stream\":false}" > "$OUT/logs/ollama-warmup.json"
+
+      - name: Onboard with the Ollama model, as a person would without prompts
+        # docs/cli/onboard.md:309-311 (--non-interactive needs --accept-risk), :376-385 (Ollama), :413-414 (a supplied
+        # gateway token), :438-442 (--skip-health and --no-install-daemon: config and workspace only, no service),
+        # :501-505 (the --skip-* flags). The same flags are documented at the tag.
+        # A fixed made-up gateway token in place of a generated one: openclaw.json keeps the same plaintext
+        # gateway.auth.token a default setup writes, but the artifact holds no secret made on the runner.
+        timeout-minutes: 10
+        run: |
+          if ! openclaw onboard --non-interactive --accept-risk --skip-health \
+              --mode local \
+              --auth-choice ollama \
+              --custom-base-url "$OLLAMA_URL" \
+              --custom-model-id "$OLLAMA_MODEL" \
+              --gateway-bind loopback \
+              --gateway-auth token --gateway-token "$FAKE_GATEWAY_TOKEN" \
+              --no-install-daemon \
+              --skip-channels --skip-skills --skip-search --skip-ui --skip-hooks \
+              --json > "$OUT/logs/onboard.json" 2> "$OUT/logs/onboard.stderr.log"; then
+            cat "$OUT/logs/onboard.stderr.log" "$OUT/logs/onboard.json"
+            echo "::error::onboarding failed"
+            exit 1
+          fi
+          cat "$OUT/logs/onboard.json"
+          openclaw config get agents.defaults.model --json | tee "$OUT/logs/default-model.json"
+
+      - name: Start the Gateway
+        # The foreground `gateway run` is the documented form for scripts (docs/cli/gateway/running.md:15-17;
+        # docs/cli/gateway/service.md:315 prefers it to the service for automation). It needs gateway.mode=local, which
+        # onboarding wrote (running.md:26, :34). Readiness: `gateway status --require-rpc` (docs/cli/gateway/query.md:232, :297).
+        # A background process lives on across steps until the job ends.
+        timeout-minutes: 8
+        run: |
+          nohup openclaw gateway run > "$OUT/logs/gateway.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/gateway.pid"
+          for attempt in $(seq 1 90); do
+            if openclaw gateway status --require-rpc > "$OUT/logs/gateway-status.txt" 2>&1; then
+              echo "Gateway ready after about $((attempt * 2)) s"
+              exit 0
+            fi
+            if ! kill -0 "$(cat "$RUNNER_TEMP/gateway.pid")" 2> /dev/null; then
+              tail -n 80 "$OUT/logs/gateway.log"
+              echo "::error::the Gateway exited during startup"
+              exit 1
+            fi
+            sleep 2
+          done
+          tail -n 80 "$OUT/logs/gateway.log"; cat "$OUT/logs/gateway-status.txt"
+          echo "::error::the Gateway was not ready after 180 s"
+          exit 1
+
+      - name: First conversation turn
+        # `openclaw agent` sends one turn through the Gateway (docs/cli/agent.md:11, options :385-401); the
+        # transcript lands in the agent's database. The first turn also seeds the workspace if onboarding did not.
+        timeout-minutes: 25
+        run: |
+          "$TOOLS/say.sh" turn-1 --message "Hi! I'm Sam and I live in Portland, Oregon. Please remember that I'm vegetarian."
+
+      - name: Edit the memory files and add a skill, as a person would in a text editor
+        # Where each file goes: docs/concepts/memory.md:28-39 (USER.md, MEMORY.md, memory/YYYY-MM-DD.md) and
+        # docs/tools/creating-skills.md:19-58 (<workspace>/skills/<name>/SKILL.md). OpenClaw has no command that writes
+        # these: a person edits them by hand or asks the agent, so this step writes the files directly, in the
+        # formats those pages give. The Gateway watches skill folders (creating-skills.md:67), so it can stay running.
+        run: |
+          workspace="$(openclaw config get agents.defaults.workspace 2> /dev/null || true)"
+          workspace="${workspace/#\~/$HOME}"
+          workspace="${workspace:-$HOME/.openclaw/workspace}"
+          test -d "$workspace" || { echo "::error::no workspace at $workspace"; exit 1; }
+          echo "WORKSPACE=$workspace" >> "$GITHUB_ENV"
+          today="$(date -u +%F)"
+          ls -la "$workspace" | tee "$OUT/logs/workspace-before-edits.txt"
+
+          node "$TOOLS/fill-user-directives.mjs" "$workspace/USER.md" "$today"
+
+          test -f "$workspace/MEMORY.md" || printf '# MEMORY.md\n\n' > "$workspace/MEMORY.md"
+          cat >> "$workspace/MEMORY.md" <<'EOF'
+          - Sam's sister Jo visits on the first weekend of each month.
+          - Sam rides a blue 2019 Trek; its next service is due in December.
+          EOF
+
+          mkdir -p "$workspace/memory"
+          note="$workspace/memory/$today.md"
+          test -f "$note" || printf '# %s\n\n' "$today" > "$note"
+          cat >> "$note" <<'EOF'
+          - Set up OpenClaw on a new machine with a small local model.
+          - Sam wants a Saturday hike near Portland: under 10 km, ideally with a lake.
+          EOF
+
+          skill="$workspace/skills/packing-list"
+          mkdir -p "$skill"
+          cat > "$skill/SKILL.md" <<'EOF'
+          ---
+          name: packing-list
+          description: Make a short packing list for a day trip from the destination, the weather and the activity.
+          ---
+
+          # Packing list
+
+          When Sam asks what to pack:
+
+          1. If the destination or the length of the trip is missing, ask for it.
+          2. List at most eight items, grouped under Wear, Carry and Food.
+          3. In Oregon, always include water and a rain layer.
+          4. For a hike, also read `{baseDir}/day-hike.md`.
+          EOF
+          cat > "$skill/day-hike.md" <<'EOF'
+          # Day hike basics
+
+          - A trail map, or an offline map on the phone
+          - A small first-aid kit
+          - A headlamp, even for a short hike in winter
+          EOF
+
+          find "$workspace" -path '*/.git' -prune -o -print | sort | tee "$OUT/logs/workspace-after-edits.txt"
+          openclaw skills list --json > "$OUT/logs/skills-list.json" 2> "$OUT/logs/skills-list.stderr.log" \
+            || echo "::warning::openclaw skills list failed; see logs/skills-list.stderr.log"
+
+      - name: Two more conversation turns, one in a second session
+        # --session-id starts a named session under the same agent (docs/cli/agent.md:389, :26). A leading
+        # /skill-name in --message asks the agent to read that skill first (:438).
+        timeout-minutes: 45
+        run: |
+          "$TOOLS/say.sh" turn-2 --message "What do you know about me so far? Answer in two short sentences."
+          "$TOOLS/say.sh" turn-3 --session-id weekend-hike --message "/packing-list a short Saturday hike near Portland"
+          openclaw sessions list --json > "$OUT/logs/sessions-list.json" 2> "$OUT/logs/sessions-list.stderr.log" \
+            || echo "::warning::openclaw sessions list failed; see logs/sessions-list.stderr.log"
+
+      - name: Add three scheduled jobs
+        # Jobs need the running Gateway (docs/cli/cron.md:26). Flags: src/cli/cron-cli/register.cron-options.ts:12-99,
+        # the same at the tag. A system event runs in the main session; the others default to isolated
+        # (register.cron-add.ts:278), where --no-deliver keeps results internal (cron.md:207).
+        timeout-minutes: 5
+        run: |
+          openclaw cron add --name "Morning brief" --agent main \
+            --cron "0 7 * * *" --tz "America/Los_Angeles" --session isolated --no-deliver \
+            --message "Good morning! Give me a two-line brief: Portland's weather and one thing from my notes." \
+            2>&1 | tee "$OUT/logs/cron-add-agent-turn.log"
+          openclaw cron add --name "Stretch reminder" --agent main \
+            --every 45m --system-event "Reminder: stand up and stretch for two minutes." \
+            2>&1 | tee "$OUT/logs/cron-add-system-event.log"
+          # The request asks for a command job only "if the CLI allows it": a refusal is a warning, not a failure.
+          if ! openclaw cron add --name "Disk space check" --agent main \
+              --every 6h --command "df -h / | tail -n 1" --no-deliver \
+              > "$OUT/logs/cron-add-command.log" 2>&1; then
+            cat "$OUT/logs/cron-add-command.log"
+            echo "::warning::the command job was refused; see logs/cron-add-command.log"
+          fi
+          openclaw cron list --all --json | tee "$OUT/logs/cron-list.json"
+
+      - name: Stop the Gateway cleanly
+        # SIGTERM is the stop for a foreground Gateway (docs/cli/gateway/running.md:39-40). On a clean close
+        # OpenClaw checkpoints each SQLite WAL with TRUNCATE (src/infra/sqlite-wal.ts:300, :608-615). Its shutdown
+        # budget is up to 325 s (gateway-shutdown-budget.mjs:3-7). No SIGKILL here: an unclean stop is a finding.
+        timeout-minutes: 7
+        run: |
+          pid="$(cat "$RUNNER_TEMP/gateway.pid")"
+          kill -TERM "$pid"
+          for second in $(seq 1 330); do
+            if ! kill -0 "$pid" 2> /dev/null && ! pgrep -f openclaw-gateway > /dev/null; then
+              echo "Gateway stopped after about ${second} s"
+              tail -n 20 "$OUT/logs/gateway.log"
+              exit 0
+            fi
+            sleep 1
+          done
+          ps -ef | grep -i '[o]penclaw' || true
+          echo "::error::the Gateway did not stop within 330 s"
+          exit 1
+
+      - name: Add a made-up OpenAI API key with OpenClaw's own command
+        # docs/cli/models.md:509 (pipe the key on stdin) and :423-428 (offline use, Gateway stopped). It only has to
+        # look like a key (src/commands/models/auth-manual-input.ts:47-49). Added after the Gateway stopped, so no
+        # running Gateway ever tries it against api.openai.com.
+        run: |
+          printf '%s\n' "$FAKE_OPENAI_KEY" | openclaw models auth paste-api-key --provider openai 2>&1 \
+            | tee "$OUT/logs/models-auth-paste.log"
+          openclaw models auth list --provider openai --json | tee "$OUT/logs/models-auth-list.json"
+
+      - name: Set a made-up Telegram bot token with OpenClaw's own command
+        # docs/cli/channels.md:143 (--token). In this version the token goes into the state database's secret store
+        # and openclaw.json keeps a `store` reference (channels.md:194-200; tag :193). Telegram's setup makes no
+        # network call (extensions/telegram/src/setup-core.ts:95-131), and the Gateway is stopped, so nothing ever
+        # calls Telegram with it.
+        run: |
+          if openclaw channels add --channel telegram --token "$FAKE_TELEGRAM_TOKEN" > "$OUT/logs/channels-add.log" 2>&1; then
+            cat "$OUT/logs/channels-add.log"
+          else
+            cat "$OUT/logs/channels-add.log"
+            # Fallback: the hand edit the Telegram guide documents (docs/channels/telegram/setup.md:31-43), as a person
+            # would make it when the command refuses. It writes a plaintext botToken, so the warning says which path ran.
+            echo "::warning::channels add failed; channels.telegram was written into openclaw.json by hand"
+            node "$TOOLS/telegram-by-hand.mjs" "$HOME/.openclaw/openclaw.json" "$FAKE_TELEGRAM_TOKEN"
+          fi
+          openclaw config get channels.telegram --json | tee "$OUT/logs/telegram-config.json"
+
+      - name: Confirm everything is stopped and the databases are checkpointed
+        run: |
+          if pgrep -fa openclaw; then
+            echo "::error::an OpenClaw process is still running"
+            exit 1
+          fi
+          kill "$(cat "$RUNNER_TEMP/ollama.pid")" 2> /dev/null || true
+          find "$HOME/.openclaw" -name '*-wal' -size +0c | tee "$OUT/logs/wal-not-empty.txt"
+          if [ -s "$OUT/logs/wal-not-empty.txt" ]; then
+            echo "::warning::some WAL files still hold frames; the tarball keeps them beside their databases"
+          fi
+          # Anything OpenClaw wrote outside its state folder, listed so the notes can say whether it matters.
+          for place in /tmp/openclaw "$HOME/.config/openclaw" "$HOME/.agents" "$HOME/.cache/openclaw" "$HOME/.local/state/openclaw"; do
+            if [ -e "$place" ]; then echo "$place"; fi
+          done | tee "$OUT/logs/outside-state-folder.txt"
+          if [ -d /tmp/openclaw ]; then cp -r /tmp/openclaw "$OUT/logs/tmp-openclaw"; fi
+
+      - name: Pack the state folder and list what is in it
+        run: |
+          tar --create --gzip --numeric-owner --file "$OUT/openclaw-state.tar.gz" --directory "$HOME" .openclaw
+          ls -l "$OUT/openclaw-state.tar.gz"
+          check="$RUNNER_TEMP/check"
+          mkdir -p "$check"
+          tar --extract --gzip --file "$OUT/openclaw-state.tar.gz" --directory "$check"
+          {
+            echo "OpenClaw $(cat "$OUT/logs/openclaw-version.txt") from npm, Node $(node --version), pnpm $(pnpm --version)"
+            echo "$(cat "$OUT/logs/ollama-version.txt"), model $OLLAMA_MODEL"
+            echo "Made $(date -u +%FT%TZ) by $GITHUB_REPOSITORY, run $GITHUB_RUN_ID, on $(lsb_release -ds 2> /dev/null || uname -sr)"
+            echo
+            node "$TOOLS/inventory.mjs" "$check/.openclaw"
+          } > "$OUT/manifest.txt"
+          cat "$OUT/manifest.txt"
+
+      - name: Check the folder and the logs hold no real secret
+        run: |
+          node "$TOOLS/scan-secrets.mjs" "$RUNNER_TEMP/check/.openclaw" "$OUT/logs" | tee "$OUT/secret-scan.txt"
+          # The planted values prove the scan reads where OpenClaw keeps keys; a missing one is worth a look.
+          grep -q '^fake OpenAI API key' "$OUT/secret-scan.txt" \
+            || echo "::warning::the made-up OpenAI key was not found: OpenClaw may keep it in a form this scan cannot read"
+          grep -q '^fake Telegram bot token' "$OUT/secret-scan.txt" \
+            || echo "::warning::the made-up Telegram token was not found: OpenClaw may keep it in a form this scan cannot read"
+          rm -rf "$RUNNER_TEMP/check"
+
+      - name: Upload the install
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: openclaw-real-install
+          path: ${{ runner.temp }}/openclaw-real-install/
+          if-no-files-found: error
+          retention-days: 7
+          # The tarball is already gzip; the logs are small.
+          compression-level: 0
+
+      - name: Stop anything still running
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/gateway.pid" ] && kill -0 "$(cat "$RUNNER_TEMP/gateway.pid")" 2> /dev/null; then
+            kill -TERM "$(cat "$RUNNER_TEMP/gateway.pid")"
+            sleep 15
+          fi
+          pkill -KILL -f openclaw-gateway || true
+          if [ -f "$RUNNER_TEMP/ollama.pid" ]; then kill "$(cat "$RUNNER_TEMP/ollama.pid")" 2> /dev/null || true; fi
+
+      - name: Check the logs of a failed run
+        id: failed-run-logs
+        if: failure()
+        run: node "$TOOLS/scan-secrets.mjs" "$OUT/logs"
+
+      - name: Upload the logs of a failed run
+        if: failure() && steps.failed-run-logs.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: openclaw-real-install-logs
+          path: ${{ runner.temp }}/openclaw-real-install/logs/
+          retention-days: 7

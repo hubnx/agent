@@ -1,0 +1,74 @@
+# The Microsoft Store's package for a release (docs/decisions/v1-step6.md › Decided 5): the MSIX with Partner Center's
+# identity (app/scripts/package.ts › storeIdentities), made on GitHub's Windows machine, since electron-builder makes an
+# MSIX only on Windows. Unsigned: the Store signs it on submission. It's put on a draft release of this repository,
+# `store-v<version>`, never published, for the submission by hand in Partner Center; a release's files don't count
+# against the organization's artifact storage, which is full. Started by hand only, on the release's commit
+# (`gh workflow run store-package.yml`): Windows minutes count twice against the free monthly minutes.
+name: Store package
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write # the draft release that carries the package
+
+jobs:
+  store:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: pnpm, the version this Mac uses
+        shell: bash
+        run: corepack enable && corepack prepare pnpm@12.15.0 --activate
+
+      - name: The workspace's packages
+        shell: bash
+        run: pnpm install --frozen-lockfile
+
+      - name: The app, built
+        shell: bash
+        working-directory: app
+        run: pnpm build
+
+      - name: The Store's MSIX, with Partner Center's identity
+        shell: bash
+        working-directory: app
+        run: node scripts/package.ts win-store
+
+      # The Store refuses a package whose identity isn't the one reserved; refused here first, before anything is kept.
+      - name: Its identity is Partner Center's
+        shell: pwsh
+        run: |
+          $package = Get-ChildItem local/release/win-store -Filter *.appx | Select-Object -First 1
+          if (-not $package) { throw "STORE_PACKAGE_MISSING: no .appx in local/release/win-store" }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($package.FullName)
+          try { $reader = New-Object System.IO.StreamReader(($zip.Entries | Where-Object FullName -eq "AppxManifest.xml").Open()); [xml]$manifest = $reader.ReadToEnd() } finally { $zip.Dispose() }
+          $identity = $manifest.Package.Identity
+          $expected = node --input-type=module -e "const { storeIdentities } = await import('./app/scripts/package.ts'); console.log(JSON.stringify(storeIdentities.partner_center))" | ConvertFrom-Json
+          "Identity: $($identity.Name) · $($identity.Publisher) · $($identity.Version)"
+          if ($identity.Name -ne $expected.identityName -or $identity.Publisher -ne $expected.publisher) { throw "STORE_IDENTITY_WRONG: $($identity.Name) $($identity.Publisher), not $($expected.identityName) $($expected.publisher)" }
+          "STORE_PACKAGE=$($package.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: On a draft release, never published
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          version=$(node -p "require('./app/package.json').version")
+          tag="store-v$version"
+          if gh release view "$tag" --repo "$REPO" > /dev/null 2>&1; then
+            gh release upload "$tag" "$STORE_PACKAGE" --repo "$REPO" --clobber
+          else
+            gh release create "$tag" "$STORE_PACKAGE" --repo "$REPO" --draft --target "$GITHUB_SHA" --title "Store package $version" --notes "The Microsoft Store's MSIX for $version, for Partner Center. Never published."
+          fi
+          echo "On the draft release $tag: $(basename "$STORE_PACKAGE")"

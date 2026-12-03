@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  hubnx Agent's entitlements under the hardened runtime (app/scripts/package.ts; step 6's review, P1): V8's JIT, which
+  Electron needs, and nothing more. electron-builder's own also turn library validation off, which would let another
+  program's library load into the signed app and be trusted with its keychain item.
+-->
+<plist version="1.0">
+  <dict>
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
+  </dict>
+</plist>

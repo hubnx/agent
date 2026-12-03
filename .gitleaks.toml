@@ -1,0 +1,13 @@
+# gitleaks' own rules, with what this repo holds on purpose: tests feed fake keys and tokens to the code that must
+# catch them, and Apple's App Store Connect IDs (public: on every signed copy) sit beside the notarizing key's path.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake keys and tokens that tests feed to the code that must catch them"
+paths = ['''(^|/)[^/]+\.test\.ts$''', '''(^|/)core/src/imports/testing/''']
+
+[[allowlists]]
+description = "Apple's public signing IDs, and a Linux package's dependency name"
+regexTarget = "line"
+regexes = ['''apiIssuer: "[0-9a-f-]{36}"''', '''libsecret-1-0''']

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Only its own files: the core is reached through the preload's port, never the network. -->
+    <meta http-equiv="Content-Security-Policy"
+          content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+    <title></title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body>
+    <header class="top-bar">
+      <div class="column top-bar-inner">
+        <span class="app-title">
+          <img id="app-icon" alt="" width="28" height="28" />
+          <span class="app-title-words">
+            <span class="app-name" id="app-name"></span>
+          </span>
+        </span>
+        <span class="top-bar-actions">
+        <button type="button" class="icon-button quiet" id="open-schedules">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="icon-label" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="icon-button quiet" id="open-log">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg><span class="icon-label" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="icon-button quiet" id="open-memory">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h11.5a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H6a1.5 1.5 0 0 1-1.5-1.5v-14A1.5 1.5 0 0 1 6 3.5z"/><path d="M8.5 3.5v17M11.5 8.5h4M11.5 12h4"/></svg><span class="icon-label" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="icon-button quiet" id="open-settings">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg><span class="icon-label" aria-hidden="true"></span>
+        </button>
+        </span>
+      </div>
+    </header>
+    <div class="column notices" id="notices"></div>
+    <main id="scroller">
+      <div class="column thread" id="thread" role="log" aria-live="polite"></div>
+    </main>
+    <footer class="composer-bar">
+      <div class="column">
+        <div class="working" id="working" role="status" hidden>
+          <span class="working-words"><span class="pulse" aria-hidden="true"></span><span id="working-text"></span></span>
+          <button type="button" id="stop"></button>
+        </div>
+        <form class="composer" id="composer">
+          <textarea id="message" rows="1" disabled></textarea>
+          <button type="submit" class="primary" id="send" disabled></button>
+        </form>
+        <p class="meter" id="meter" hidden></p>
+      </div>
+    </footer>
+    <dialog id="settings" class="sheet"></dialog>
+    <dialog id="log" class="sheet"></dialog>
+    <dialog id="schedules" class="sheet"></dialog>
+    <dialog id="imports" class="sheet"></dialog>
+    <dialog id="memory" class="sheet"></dialog>
+  </body>
+</html>

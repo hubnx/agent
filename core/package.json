@@ -1,0 +1,62 @@
+{
+  "name": "@surehand/core",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "^24.0.0",
+      "onFail": "download"
+    }
+  },
+  "exports": {
+    "./agent": "./src/agent/index.ts",
+    "./calendar": "./src/calendar/index.ts",
+    "./channels": "./src/channels/index.ts",
+    "./channels/app": "./src/channels/app/index.ts",
+    "./channels/telegram": "./src/channels/telegram/index.ts",
+    "./email": "./src/email/index.ts",
+    "./email/providers": "./src/email/providers.ts",
+    "./imports": "./src/imports/index.ts",
+    "./memory": "./src/memory/index.ts",
+    "./models": "./src/models/index.ts",
+    "./running": "./src/running/index.ts",
+    "./safety": "./src/safety/index.ts",
+    "./schedules": "./src/schedules/index.ts",
+    "./storage": "./src/storage/index.ts",
+    "./testing/chatgpt": "./src/imports/testing/chatgpt-fixture.ts",
+    "./testing/hermes": "./src/imports/testing/hermes-fixture.ts",
+    "./testing/openclaw": "./src/imports/testing/openclaw-fixture.ts",
+    "./testing/telegram": "./src/channels/telegram/stand-in.ts",
+    "./tools": "./src/tools/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/mailparser": "^3.9.0",
+    "@types/node": "^24.19.2",
+    "@types/nodemailer": "^8.0.2",
+    "@types/yauzl": "2.10.3",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.5"
+  },
+  "dependencies": {
+    "@anthropic-ai/sandbox-runtime": "0.0.81",
+    "@microsoft/mxc-sdk": "1.1.0",
+    "css-select": "5.2.2",
+    "domhandler": "5.0.3",
+    "imapflow": "2.12.1",
+    "json5": "2.2.3",
+    "mailparser": "3.14.5",
+    "node-ical": "0.27.6",
+    "nodemailer": "10.6.0",
+    "parse5": "7.3.0",
+    "parse5-htmlparser2-tree-adapter": "7.1.0",
+    "tsdav": "2.5.0",
+    "yaml": "2.9.1",
+    "yauzl": "3.4.0"
+  }
+}

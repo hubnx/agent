@@ -1,0 +1,168 @@
+// The app's window as a channel (docs/decisions/v1-app.md › 6): the person types in it, hubnx Agent answers in it, cards
+// are answered there with buttons, and what was said on another channel shows there too. It runs in the core's
+// process; the window reaches it through the app (`app/core/`), which passes `say`, `answer` and the events along.
+
+import { randomBytes } from "node:crypto";
+import type { AskedCard, PersonAnswer } from "../../agent/guard.ts";
+import { appChannelName, type Asking, type CardOutcome, type Channel, type IncomingMessage, type MessageOutcome, type Receipt, type SaidElsewhere, type TellExtras } from "../channel.ts";
+import { threadFile, type ThreadEntry } from "./thread.ts";
+
+/** What the window is sent as it happens: a new entry, or one that changed (a card answered, then settled), by its id. */
+export type WindowEvent = { readonly type: "entry"; readonly entry: ThreadEntry };
+
+/** A card's buttons, as the window sends the person's choice. */
+export type CardChoice = PersonAnswer;
+/** A choice the window sent, checked: a known answer, offered by this card, never a malformed one taken as anything. */
+function choiceOffered(choice: unknown, card: { readonly offerAlways: string | null; readonly editable?: boolean; readonly offerDraft?: boolean; readonly batch?: readonly string[] }): choice is CardChoice {
+  if (choice === "yes_once" || choice === "no") return true;
+  // A batch's ticked items: some of its own, at least one, never another card's.
+  const picked = choice as { kind?: unknown; callIds?: unknown } | null;
+  if (typeof picked === "object" && picked !== null && picked.kind === "chosen") return card.batch !== undefined && Array.isArray(picked.callIds) && picked.callIds.length > 0 && picked.callIds.every((id) => typeof id === "string" && card.batch!.includes(id));
+  if (choice === "yes_always") return card.offerAlways !== null;
+  if (choice === "draft") return card.offerDraft === true;
+  const edited = choice as { kind?: unknown; content?: unknown } | null;
+  return card.editable === true && typeof edited === "object" && edited !== null && edited.kind === "yes_edited" && typeof edited.content === "string" && edited.content.trim() !== "" && edited.content.length <= 100_000;
+}
+
+export type AppChannelOptions = {
+  readonly dataFolder: string;
+  readonly onMessage: (message: IncomingMessage) => Promise<MessageOutcome>;
+  /** To the window, if one is open; the thread file keeps everything for the next one. */
+  readonly onEvent: (event: WindowEvent) => void;
+  /** A thread entry that couldn't be written: said, never dropped silently. */
+  readonly onProblem: (text: string) => void;
+  readonly now?: () => Date;
+};
+
+export function appChannel(options: AppChannelOptions) {
+  const now = options.now ?? (() => new Date());
+  const thread = threadFile(options.dataFolder);
+  // `shownElsewhere`: other channels show it too, so an answer here says "answered in the app".
+  const waiting = new Map<string, { readonly offers: { readonly offerAlways: string | null; readonly editable?: boolean; readonly offerDraft?: boolean; readonly batch?: readonly string[] }; readonly shownElsewhere: boolean; end(how: CardOutcome, answeredOn: string | null, answer?: PersonAnswer): void }>();
+  // Each waiting card by its ask's id, for an answer given on another channel (telegram 2); gone when it ends (telegram 11).
+  const byAsk = new Map<string, string>();
+  // Cards whose outcome is still to come, by their tool call, for `settleCard`: one answered yes (it ran or failed)
+  // or one withdrawn (a stop, or its deadline: "no answer by …").
+  const settling = new Map<string, { readonly entry: Extract<ThreadEntry, { kind: "card" }>; readonly running: boolean }>();
+  let stopping = false;
+  const newId = () => randomBytes(9).toString("base64url");
+
+  /**
+   * Shown, then kept (a window that opens later reads it from the file). Shown first, in the order things happen:
+   * a card withdrawn while it was being saved must reach the window after the card itself.
+   */
+  async function add(entry: ThreadEntry): Promise<void> {
+    options.onEvent({ type: "entry", entry });
+    try {
+      await thread.append(entry.kind === "card" ? { kind: "card", id: entry.id, at: entry.at, card: entry.card } : entry);
+    } catch (error) {
+      options.onProblem(`The window's thread couldn't be saved (${error instanceof Error ? error.message : "it failed"}); it shows, but won't be there after a restart.`);
+    }
+  }
+
+  const message = (by: "person" | "surehand", text: string, via: string | null, receipt?: Receipt): ThreadEntry => ({ kind: "message", id: newId(), at: now().toISOString(), by, text, via, ...(receipt ? { receipt } : {}) });
+
+  /** A card's outcome, shown and kept. */
+  function settle(entry: Extract<ThreadEntry, { kind: "card" }>, outcome: CardOutcome): void {
+    void thread.append({ kind: "card_ended", id: entry.id, at: now().toISOString(), ended: outcome, ...(entry.answeredOn ? { answeredOn: entry.answeredOn } : {}) }).catch(() => options.onProblem("A card's answer couldn't be saved to the window's thread."));
+    options.onEvent({ type: "entry", entry: { ...entry, ended: outcome } });
+  }
+
+  async function tell(markdown: string, extras?: TellExtras): Promise<void> {
+    // The window makes no sound of its own: the app's notification for a waiting card is the app's (app/electron/).
+    await add(message("surehand", markdown, null, extras?.receipt));
+  }
+
+  async function askPerson(card: AskedCard, signal: AbortSignal, asking?: Asking): Promise<PersonAnswer> {
+    if (stopping) throw new Error("hubnx Agent is closing, so nobody can be asked");
+    const { tool: _tool, ...view } = card;
+    const asked: Extract<ThreadEntry, { kind: "card" }> = { kind: "card", id: newId(), at: now().toISOString(), card: view, ended: null };
+    return new Promise<PersonAnswer>((resolve) => {
+      // `answer`: the person's own, handed back as given (an edited text, a draft), never rebuilt from the outcome.
+      const end = (how: CardOutcome, answeredOn: string | null, answer?: PersonAnswer) => {
+        if (!waiting.delete(asked.id)) return;
+        if (asking) byAsk.delete(asking.askId);
+        signal.removeEventListener("abort", withdraw);
+        const entry = answeredOn === null ? asked : { ...asked, answeredOn };
+        if (how.kind === "running" || how.kind === "withdrawn") settling.set(card.callId, { entry, running: how.kind === "running" });
+        settle(entry, how);
+        resolve(answer ?? (how.kind === "running" ? (how.always ? "yes_always" : "yes_once") : "no"));
+      };
+      const withdraw = () => end(stopping ? { kind: "closed" } : { kind: "withdrawn" }, null);
+      // Waiting before it's shown, so a tap that comes straight back finds it.
+      waiting.set(asked.id, { offers: { offerAlways: card.offerAlways, ...(card.editable ? { editable: true } : {}), ...(card.offerDraft ? { offerDraft: true } : {}), ...(card.batch ? { batch: card.batch.map((item) => item.callId) } : {}) }, shownElsewhere: (asking?.alsoAskedOn.length ?? 0) > 0, end });
+      if (asking) byAsk.set(asking.askId, asked.id);
+      signal.addEventListener("abort", withdraw, { once: true });
+      void add(asked).then(() => {
+        if (signal.aborted) withdraw();
+      });
+    });
+  }
+
+  return {
+    name: appChannelName,
+    tell,
+    askPerson,
+    lateBy: (_sentAt: Date) => null,
+    async show(said: SaidElsewhere): Promise<void> {
+      await add(message(said.by, said.text, said.via, said.receipt));
+    },
+    async startedFresh(at: string, switched?: { readonly ai: string; readonly handedOver: boolean }): Promise<void> {
+      await add({ kind: "fresh_start", id: newId(), at, ...(switched ? { switched } : {}) });
+    },
+    /** A line the app itself says in the thread (the restart a security update made). */
+    async notice(at: string, text: string): Promise<void> {
+      await add({ kind: "notice", id: newId(), at, text });
+    },
+    answeredElsewhere(askId: string, answer: PersonAnswer, on: string): void {
+      const id = byAsk.get(askId);
+      byAsk.delete(askId);
+      if (id) waiting.get(id)?.end(answer === "no" ? { kind: "said_no" } : { kind: "running", always: answer === "yes_always" }, on, answer);
+    },
+    settleCard(callId: string, outcome: CardOutcome): void {
+      const card = settling.get(callId);
+      if (!card) return;
+      settling.delete(callId);
+      settle(card.entry, outcome);
+    },
+    async start(): Promise<void> {
+      await thread.endCutLine();
+    },
+    closing(): void {
+      stopping = true;
+    },
+    /** The person typed this in the window; resolves when its turn has ended. */
+    async say(text: string): Promise<void> {
+      const trimmed = text.trim();
+      if (trimmed === "") return;
+      await add(message("person", trimmed, null));
+      const outcome = await options.onMessage({ content: [{ type: "text", text: trimmed }], sentAt: now(), edited: false, outsideContent: null });
+      if (outcome === "kept_for_restart") await tell("hubnx Agent was closing, so this wasn't answered: send it again once hubnx Agent is running.");
+    },
+    /** The person pressed one of a card's buttons: false when the card had already ended (or that choice wasn't offered). */
+    answer(cardId: string, choice: CardChoice): boolean {
+      const card = waiting.get(cardId);
+      // Checked here, at the edge: what the window sends is data, and an unknown answer must never count as a no.
+      if (!card || !choiceOffered(choice, card.offers)) return false;
+      card.end(choice === "no" ? { kind: "said_no" } : { kind: "running", always: choice === "yes_always" }, card.shownElsewhere ? appChannelName : null, choice);
+      return true;
+    },
+    /** The thread's latest entries, for a window that just opened. */
+    thread: () => thread.latest({ waiting: (id) => waiting.has(id), settling: (id) => [...settling.values()].some((card) => card.entry.id === id) }),
+    async stop(): Promise<void> {
+      stopping = true;
+      // Its turn was stopped first, so this "no" is never recorded as the person's.
+      for (const card of [...waiting.values()]) card.end({ kind: "closed" }, null);
+      // Running when hubnx Agent closed: its result never came. A withdrawn one stays as it was.
+      for (const [callId, card] of [...settling]) {
+        settling.delete(callId);
+        if (card.running) settle(card.entry, { kind: "may_have_run" });
+      }
+      await thread.settled();
+    },
+  };
+}
+
+export type AppChannel = ReturnType<typeof appChannel>;
+// Checked here, so a change that breaks the contract fails where it's made.
+appChannel satisfies (options: AppChannelOptions) => Channel;

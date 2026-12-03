@@ -1,0 +1,7 @@
+# Outputs kept for later or for an audit, never pushed (each tool's in its own folder, local/<tool>/), and the
+# OpenClaw reference copy in local/upstream/ (scripts/upstream.sh; 65,000 files, kept here so editors skip it).
+/local/
+node_modules/
+.DS_Store
+# The app's build (app/: pnpm build), made again by every build.
+/app/dist/

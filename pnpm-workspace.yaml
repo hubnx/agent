@@ -1,0 +1,17 @@
+# core: the agent itself, with no window. cli: the headless command that runs it (docs/port/telegram.md › 8).
+# app: the desktop app (docs/decisions/v1-app.md). Each depends on core, never the other way.
+packages:
+  - core
+  - cli
+  - app
+allowBuilds:
+  electron: true # downloads its own program
+  electron-winstaller: false # for Squirrel installers; the app builds NSIS, as Songbrew does
+  koffi: true # the MXC SDK's native bridge: its install step picks the prebuilt module (docs/decisions/v1-step7.md)
+  node-pty: false # MXC's terminal mode only, which Surehand never uses: not built
+# Windows x64's native modules too (koffi's), so this Mac can package the Windows app (docs/decisions/v1-step7.md).
+supportedArchitectures:
+  os: [current, win32]
+  cpu: [current, x64]
+minimumReleaseAgeExclude:
+  - electron@45.3.4 # Node 24.22.3: the 2026-11-10 security release (v1-app.md › 1), younger than the usual age

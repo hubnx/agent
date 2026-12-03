@@ -1,0 +1,57 @@
+# Step 7's gate (docs/decisions/v1-step7.md › Built in order, 1), before anything is built: Microsoft's sandbox (MXC's
+# ProcessContainer, @microsoft/mxc-sdk 1.1.0) runs hubnx Agent's kind of command with hubnx Agent's rules on GitHub's free
+# Windows 11 runner (25H2, above MXC's floor). scripts/mxc-gate.ts on this machine's own arm64 Node, then on x64 Node
+# under emulation, as hubnx Agent's Windows build is x64. Started by hand only (`gh workflow run windows-mxc-gate.yml`):
+# the minutes come from the org's included usage, shared with hubnx's own CI (about 15 minutes a run).
+name: Windows MXC gate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# PowerShell, as a Windows app's own environment has it: under Git Bash, the SDK's unqualified `whoami /user` found
+# Git's whoami (the first run).
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  gate:
+    runs-on: windows-11-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: pnpm, the version this Mac uses
+        run: corepack enable; corepack prepare pnpm@12.15.0 --activate
+
+      - name: MXC's SDK at exactly 1.1.0, in a folder of its own (not the workspace)
+        # Both chips' native modules: the x64 run needs koffi's x64 build, which pnpm leaves out on an arm64 machine.
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\mxc" | Out-Null
+          Set-Location "$env:RUNNER_TEMP\mxc"
+          Set-Content package.json '{ "name": "mxc-gate", "private": true }'
+          Set-Content pnpm-workspace.yaml "allowBuilds:`n  koffi: true`n  node-pty: true`nsupportedArchitectures:`n  os: [win32]`n  cpu: [arm64, x64]"
+          pnpm add @microsoft/mxc-sdk@1.1.0
+          cmd /c ver
+
+      - name: The gate, on this machine's arm64 Node
+        run: node scripts/mxc-gate.ts "$env:RUNNER_TEMP\mxc" arm64
+
+      - uses: actions/setup-node@v4
+        if: always()
+        with:
+          node-version: 24
+          architecture: x64
+
+      - name: The gate again, on x64 Node under emulation, as hubnx Agent ships
+        if: always()
+        run: |
+          node -p "process.arch"
+          node scripts/mxc-gate.ts "$env:RUNNER_TEMP\mxc" x64

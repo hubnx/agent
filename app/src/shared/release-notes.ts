@@ -1,0 +1,92 @@
+/**
+ * What each version changes, in a person's words: 1–4 lines a version, newest first (docs/decisions/v1-step6.md › 1).
+ * The one place they're kept, read by:
+ * - the update line's What's new before restarting, and the window's What's new once on a new version's first open;
+ * - the updates' feed: scripts/package.ts writes the last FEED_VERSIONS into it (`feedText`) and electron/updates.ts
+ *   reads them back (`notesFromFeed`), so a copy sees what's coming before it installs;
+ * - GitHub's Releases and the Store's What's new, from launch.
+ * `security`: the version fixes a security problem, so a copy that would get it restarts once by itself, in the
+ * person's quiet hours, when nothing runs and no card waits (v1-step6.md › Decided 1). The packaging refuses
+ * a version with no lines here (RELEASE_NOTES_MISSING). Adapted from Songbrew's.
+ */
+export type ReleaseNote = { readonly version: string; readonly lines: readonly string[]; readonly security?: true };
+
+export const RELEASE_NOTES: readonly ReleaseNote[] = [
+  {
+    version: "0.1.0",
+    lines: [
+      "hubnx Agent's first public release: your own AI agent, on your computer, that asks before it sends, spends, deletes or posts anything.",
+      "Use your ChatGPT plan, a key from any AI company, or a free AI that runs on your computer, with a monthly spending limit it never passes without your yes.",
+      "Reminders, page and price watching, a morning brief, research with sources, the weather, your email and calendar, and Telegram from your phone.",
+      "Bring over your OpenClaw or Hermes setup, your ChatGPT history or any assistant's memory, and keep only the lines you tick.",
+    ],
+  },
+];
+
+/** How many versions' notes a feed carries: enough for a copy several versions behind. */
+export const FEED_VERSIONS = 10;
+
+const VERSION = /^(\d+)\.(\d+)\.(\d+)$/;
+
+/** Whether `text` is a version these notes can compare (X.Y.Z). */
+export function isVersion(text: unknown): text is string {
+  return typeof text === "string" && VERSION.test(text);
+}
+
+/** Below zero when `one` is the older version, above when it's the newer, zero when they're the same. */
+export function compareVersions(one: string, other: string): number {
+  const parts = (version: string) => {
+    const match = VERSION.exec(version);
+    if (!match) throw new Error(`RELEASE_VERSION_UNREADABLE: ${version}`);
+    return match.slice(1).map(Number);
+  };
+  const [a, b] = [parts(one), parts(other)];
+  return a.map((part, index) => part - b[index]!).find((difference) => difference !== 0) ?? 0;
+}
+
+/** The versions after `version`, newest first: what a found update brings to a copy at `version`. */
+export function notesAfter(notes: readonly ReleaseNote[], version: string): ReleaseNote[] {
+  return notes.filter((note) => compareVersions(note.version, version) > 0).sort((one, other) => compareVersions(other.version, one.version));
+}
+
+/** Whether any version an update brings fixes a security problem: a skipped fix still needs the restart. */
+export function bringsSecurityFix(notes: readonly ReleaseNote[]): boolean {
+  return notes.some((note) => note.security === true);
+}
+
+/**
+ * What's new on `version`'s first open: every version after the one this copy last opened, up to `version`, and the
+ * version to record as opened (null: leave the record). A fresh install (no record) shows nothing and records its
+ * version; the record is only ever raised, so an older copy on the same data never makes a newer repeat its news.
+ */
+export function whatsNewOnOpen(notes: readonly ReleaseNote[], recorded: unknown, version: string): { readonly notes: ReleaseNote[]; readonly record: string | null } {
+  if (!isVersion(recorded)) return { notes: [], record: version };
+  if (compareVersions(version, recorded) <= 0) return { notes: [], record: null };
+  return { notes: notesAfter(notes, recorded).filter((note) => compareVersions(note.version, version) <= 0), record: version };
+}
+
+/**
+ * The feed's notes for `version` (electron-builder's releaseInfo.releaseNotes): its own and the versions before it,
+ * FEED_VERSIONS in all, as "## 0.2.0" (or "## 0.2.0 (security)") followed by "- " lines.
+ */
+export function feedText(notes: readonly ReleaseNote[], version: string): string {
+  if (!notes.some((note) => note.version === version)) throw new Error(`RELEASE_NOTES_MISSING: ${version} has no lines in app/src/shared/release-notes.ts; write what it changes first`);
+  return notes
+    .filter((note) => compareVersions(note.version, version) <= 0)
+    .sort((one, other) => compareVersions(other.version, one.version))
+    .slice(0, FEED_VERSIONS)
+    .map((note) => [`## ${note.version}${note.security ? " (security)" : ""}`, ...note.lines.map((line) => `- ${line}`)].join("\n"))
+    .join("\n\n");
+}
+
+/** Back from a feed's notes (feedText), as electron-updater hands them over: anything not in that shape is left out. */
+export function notesFromFeed(text: unknown): ReleaseNote[] {
+  if (typeof text !== "string") return [];
+  const notes: { version: string; lines: string[]; security?: true }[] = [];
+  for (const line of text.split("\n")) {
+    const heading = /^## (\d+\.\d+\.\d+)( \(security\))?\s*$/.exec(line);
+    if (heading) notes.push({ version: heading[1]!, lines: [], ...(heading[2] ? { security: true as const } : {}) });
+    else if (line.startsWith("- ") && line.slice(2).trim()) notes.at(-1)?.lines.push(line.slice(2).trim());
+  }
+  return notes.filter((note) => note.lines.length > 0);
+}

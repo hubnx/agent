@@ -1,0 +1,378 @@
+area,module,category,what_it_does,code_lines,test_lines,decision,reason,our_module,status
+repo,scripts,,,982140,10580,drop,"OpenClaw's own build, CI, release, editor or agent tooling",,proposed
+ui,ui,,,748140,921834,undecided,,,to read
+core,src/gateway,,,531241,1005041,undecided,,,to read
+core,src/agents,,,530290,777726,undecided,,,to read
+core,src/infra,,,310123,381133,undecided,,,to read
+core,src/config,,,212355,179288,undecided,,,to read
+core,src/plugins,,,168335,187764,undecided,,,to read
+core,src/commands,,,152236,214775,undecided,,,to read
+extension,extensions/codex,agent-runtimes,Codex app-server harness and native session catalog.,128126,175409,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+app,apps/android,,,121459,142596,undecided,,,to read
+core,src/auto-reply,,,116564,151518,undecided,,,to read
+core,src/cli,,,115356,212081,undecided,,,to read
+app,apps/macos,,,103474,102832,undecided,,,to read
+extension,extensions/qa-lab,developer-tools,OpenClaw QA lab plugin with private debugger UI and scenario runner.,96968,83364,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+app,apps/shared,,,92867,85176,undecided,,,to read
+core,src/state,,,83945,86063,undecided,,,to read
+app,apps/ios,,,80893,54438,undecided,,,to read
+extension,extensions/browser,web,,65264,71602,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/discord,channels,"OpenClaw Discord channel plugin for channels, DMs, commands, and app events.",60519,65963,plugin,A chat channel; the first ones move to core as they're chosen,,proposed
+core,src/plugin-sdk,,,59732,39821,undecided,,,to read
+extension,extensions/telegram,channels,OpenClaw Telegram channel plugin.,56284,56179,core,"The first channel: official, free bot interface; v0 step 8 (docs/port/telegram.md)",,proposed
+core,src/cron,,,51374,75471,core,"Schedules as a time, a check in code and an action; the model woken only when a check finds work; no default job (docs/port/schedules.md)",core/src/schedules,decided
+app,apps/linux,,,49565,7014,undecided,,,to read
+extension,extensions/memory-core,memory,,46089,61743,core,"One memory: plain files the person edits, searched by keyword on this computer; no vectors, no dreaming (docs/port/memory.md)",core/src/memory,decided
+core,src/channels,,,44418,35495,undecided,,,to read
+repo,.agents,,,43330,18692,drop,"OpenClaw's own build, CI, release, editor or agent tooling",,proposed
+extension,extensions/knowledge,memory,"Evidence-backed knowledge, inspectable in OpenClaw.",39298,17498,drop,"One memory: plain files the person edits, searched by keyword on this computer; no vectors, no dreaming (docs/port/memory.md)",,decided
+extension,extensions/slack,channels,"OpenClaw Slack channel plugin for channels, DMs, commands, and app events.",37584,45472,plugin,A chat channel; the first ones move to core as they're chosen,,proposed
+extension,extensions/matrix,channels,OpenClaw Matrix channel plugin for rooms and direct messages.,37444,39467,plugin,A chat channel; the first ones move to core as they're chosen,,proposed
+package,packages/ai,,Reusable model provider adapters and streaming runtime from OpenClaw,36133,46119,core,"Read for step 1: one streaming interface, kept smaller over plain fetch (docs/port/models.md)",core/src/models,in progress
+extension,extensions/workboard,productivity,Dashboard workboard for agent-owned issues and sessions.,33986,21603,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+core,src/daemon,,,30511,43092,undecided,,,to read
+package,packages/gateway-protocol,,Typed schemas and runtime validators for the OpenClaw Gateway WebSocket protocol,30087,9314,undecided,,,to read
+core,src/sessions,,,28941,19834,core,"Sessions as keys and an append-only log; the 15,000-line controller dropped (docs/port/agent-loop.md)",core/src/agent,decided
+extension,extensions/feishu,channels,OpenClaw Feishu/Lark channel plugin for chats and workplace tools (community maintained by @m1heng).,27054,29438,plugin,A chat channel; the first ones move to core as they're chosen,,proposed
+core,src/node-host,,,24092,35227,undecided,,,to read
+core,src/skills,,,22391,23897,undecided,,,to read
+extension,extensions/whatsapp,channels,OpenClaw WhatsApp channel plugin for WhatsApp Web chats.,20671,23750,plugin,A chat channel; the first ones move to core as they're chosen,,proposed
+core,src/secrets,,,20346,20551,undecided,,,to read
+core,src/tui,,,20223,22132,undecided,,,to read
+core,src/process,,,20180,26087,undecided,,,to read
+extension,extensions/msteams,channels,OpenClaw Microsoft Teams channel plugin for bot conversations.,19710,25437,plugin,A chat channel; the first ones move to core as they're chosen,,proposed
+core,src/logging,,,18566,17484,undecided,,,to read
+extension,extensions/openai,models,,18519,28166,core,Covered by the OpenAI-compatible provider and its OpenAI preset,core/src/models,in progress
+core,src/shared,,,18388,10259,undecided,,,to read
+extension,extensions/voice-call,voice,"OpenClaw voice-call plugin for Twilio, Telnyx, and Plivo phone calls.",17032,19645,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/policy,security,Adds policy-backed doctor checks for workspace conformance.,16783,2158,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+core,src/system-agent,,,16645,19698,undecided,,,to read
+extension,extensions/imessage,channels,OpenClaw iMessage channel plugin using imsg on a signed-in Mac.,16587,17344,plugin,A chat channel; the first ones move to core as they're chosen,,proposed
+core,src/acp,,,16102,15616,undecided,,,to read
+core,src/meeting-bot,,,14551,7839,undecided,,,to read
+core,src/flows,,,13805,19045,undecided,,,to read
+extension,extensions/memory-wiki,memory,Persistent wiki compiler and Obsidian-friendly knowledge vault for OpenClaw.,13460,10745,drop,"One memory: plain files the person edits, searched by keyword on this computer; no vectors, no dreaming (docs/port/memory.md)",,decided
+core,src/templates,,,13233,10138,undecided,,,to read
+core,src/wizard,,,13041,9982,undecided,,,to read
+extension,extensions/crabbox,infrastructure,Cloud worker provider and lease-backed sandbox backend for the Crabbox CLI.,12042,17470,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/signal,channels,OpenClaw Signal channel plugin.,11991,9979,plugin,A chat channel; the first ones move to core as they're chosen,,proposed
+core,src/worker,,,11350,13529,undecided,,,to read
+extension,extensions/mattermost,channels,OpenClaw Mattermost channel plugin.,11238,13884,plugin,A chat channel; the first ones move to core as they're chosen,,proposed
+extension,extensions/reef,agent-orchestration,Guarded end-to-end encrypted claw channel,10782,8988,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+crate,crates/openclaw-node-host,,,10734,1716,undecided,,,to read
+core,src/talk,,,10716,8588,undecided,,,to read
+package,packages/agent-core,,,10336,8385,core,"The loop and compaction, rewritten smaller (docs/port/agent-loop.md)",core/src/agent,decided
+extension,extensions/anthropic,models,"Anthropic models, Claude CLI, and native Claude session catalog.",10335,10623,core,"Messages API built in step 1 (docs/port/models.md); the Claude CLI part is dropped: Anthropic forbids other apps to use a person's plan login",core/src/models/anthropic.ts,in progress
+extension,extensions/google,models,,10288,15279,core,"The model layer: Anthropic, OpenAI, Google and local models natively",,proposed
+package,packages/memory-host-sdk,,,9959,9597,drop,A plugin interface for memory backends; ours has one memory (docs/port/memory.md),,decided
+extension,extensions/line,channels,OpenClaw LINE channel plugin for LINE Bot API chats.,9346,11812,plugin,A chat channel; the first ones move to core as they're chosen,,proposed
+core,src/media,,,9024,11108,undecided,,,to read
+core,src/plugin-state,,,8893,6324,undecided,,,to read
+extension,extensions/copilot,agent-runtimes,Registers the GitHub Copilot agent runtime.,8385,11300,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/google-meet,voice,OpenClaw Google Meet participant plugin for joining calls through Chrome or Twilio transports.,8238,8099,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+core,src/security,,,8206,6390,undecided,,,to read
+extension,extensions/clickclack,channels,OpenClaw ClickClack channel plugin.,8158,8477,plugin,A chat channel; the first ones move to core as they're chosen,,proposed
+extension,extensions/facetime,voice,Experimental FaceTime realtime voice carrier for OpenClaw agents,8158,5696,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/xai,models,"xAI provider for Grok models, Grok web and X search, code execution, speech, and media generation.",7953,8665,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/acpx,agent-runtimes,OpenClaw ACP runtime backend with plugin-owned session and transport management.,7882,8546,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/zalouser,channels,OpenClaw Zalo Personal Account plugin via native zca-js integration.,7875,5969,plugin,A chat channel; the first ones move to core as they're chosen,,proposed
+core,src/media-understanding,,,7570,9559,undecided,,,to read
+extension,extensions/team-reports,data-analytics,"Daily, weekly, and monthly team activity reports from GitHub and Discord, with model-written summaries, served in the Control UI.",7550,5816,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+core,src/audit,,,7522,6242,undecided,,,to read
+extension,extensions/ollama,models,,7400,10077,core,Covered by the OpenAI-compatible provider and its Ollama preset,core/src/models,in progress
+core,src/transcripts,,,7158,5638,undecided,,,to read
+extension,extensions/tlon,channels,OpenClaw Tlon/Urbit channel plugin for chat workflows.,7077,6143,plugin,A chat channel; the first ones move to core as they're chosen,,proposed
+extension,extensions/agentsapi,agent-runtimes,OpenAI Agents API harness with hosted or self-hosted sessions.,6903,5679,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+package,packages/markdown-core,,,6830,1755,undecided,,,to read
+extension,extensions/file-transfer,documents-files,"Fetch, list, and write files on paired nodes via dedicated node commands. Bypasses bash stdout truncation by using base64 over node.invoke for binaries up to 16 MB.",6595,4778,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+package,packages/gateway-client,,Reference WebSocket client for the OpenClaw Gateway protocol,6558,5596,undecided,,,to read
+package,packages/openclaw-id-protocol,,OpenClaw ID remote access protocol contracts (v1-draft).,6497,5636,undecided,,,to read
+extension,extensions/x,channels,Allowlisted X mentions and public replies,6382,7405,plugin,A chat channel; the first ones move to core as they're chosen,,proposed
+extension,extensions/buzz,channels,Connect OpenClaw agents to Buzz rooms.,6238,6317,plugin,A chat channel; the first ones move to core as they're chosen,,proposed
+core,src/hooks,,,6090,6654,undecided,,,to read
+extension,extensions/llama-cpp,models,"Managed and external llama.cpp servers for GGUF chat, embeddings and local images.",5965,6693,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/nextcloud-talk,channels,OpenClaw Nextcloud Talk channel plugin for conversations.,5932,6190,plugin,A chat channel; the first ones move to core as they're chosen,,proposed
+extension,extensions/googlechat,channels,OpenClaw Google Chat channel plugin for spaces and direct messages.,5784,7457,plugin,A chat channel; the first ones move to core as they're chosen,,proposed
+repo,(root files),,,5595,0,drop,"OpenClaw's own build, CI, release, editor or agent tooling",,proposed
+core,src/tts,,,5162,5690,undecided,,,to read
+core,src/snapshot,,,5121,4287,undecided,,,to read
+core,src/proxy-capture,,,5031,3868,undecided,,,to read
+extension,extensions/diagnostics-otel,infrastructure,"OpenClaw diagnostics OpenTelemetry exporter for metrics, traces, and logs.",4838,6408,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/active-memory,memory,Runs bounded pre-reply memory retrieval and implements per-agent Remember across conversations for eligible private conversations.,4662,4642,drop,"One memory: plain files the person edits, searched by keyword on this computer; no vectors, no dreaming (docs/port/memory.md)",,decided
+extension,extensions/nostr,channels,OpenClaw Nostr channel plugin for NIP-04 encrypted direct messages.,4633,3285,plugin,A chat channel; the first ones move to core as they're chosen,,proposed
+core,src/status,,,4573,2329,undecided,,,to read
+extension,extensions/skill-workshop,agent-orchestration,Learned skills each agent saves from its own work.,4512,2590,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/oc-path,documents-files,Adds the openclaw path CLI for oc:// workspace file addressing.,4494,3651,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/cua-computer,computer-use,"Experimental CUA Driver computer control for macOS, Windows, and Linux node hosts.",4481,3055,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+core,src/test-utils,,,4350,2014,drop,OpenClaw's test helpers; ours come with our tests,,proposed
+extension,extensions/clawrouter,models,,4308,5378,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+package,packages/tool-call-repair,,,4174,1394,core,Tool calls written as text by small models: handled in step 2 (docs/port/models.md),core/src/models,in progress
+extension,extensions/sms,channels,Twilio SMS/MMS channel plugin for OpenClaw messages.,4007,5541,plugin,A chat channel; the first ones move to core as they're chosen,,proposed
+extension,extensions/deep-research,agent-orchestration,Bounded research with source-backed findings and explicit gaps.,3957,3249,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+core,src/trajectory,,,3796,5132,undecided,,,to read
+extension,extensions/migrate-hermes,integrations,"Imports Hermes configuration, memories, skills, and supported credentials into OpenClaw.",3776,2351,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/mcp-relay,infrastructure,Connect remote MCP clients to your OpenClaw Gateway,3771,3155,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/memory-lancedb,memory,"OpenClaw LanceDB-backed long-term memory plugin with auto-recall, auto-capture, and vector search.",3700,4675,drop,"One memory: plain files the person edits, searched by keyword on this computer; no vectors, no dreaming (docs/port/memory.md)",,decided
+extension,extensions/synology-chat,channels,Synology Chat channel plugin for OpenClaw channels and direct messages.,3650,2717,plugin,A chat channel; the first ones move to core as they're chosen,,proposed
+core,src/llm,,,3593,3780,undecided,,,to read
+extension,extensions/irc,channels,OpenClaw IRC channel plugin.,3592,3416,plugin,A chat channel; the first ones move to core as they're chosen,,proposed
+extension,extensions/openrouter,models,,3542,5022,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/diffs,developer-tools,OpenClaw read-only diff viewer plugin and file renderer for agents.,3516,2049,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+package,packages/worker-runtime,,,3399,808,undecided,,,to read
+extension,extensions/github,developer-tools,Public GitHub link previews and document reader.,3311,2848,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/lmstudio,models,,3288,3974,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+package,packages/normalization-core,,,3279,1686,undecided,,,to read
+repo,config,,,3212,0,drop,"OpenClaw's own build, CI, release, editor or agent tooling",,proposed
+extension,extensions/logbook,productivity,Automatic work journal: captures periodic screen snapshots from a paired node and turns them into a reviewable timeline of your day.,3208,3117,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/amazon-bedrock,models,"OpenClaw Amazon Bedrock provider plugin with model discovery, embeddings, and guardrail support.",3165,3502,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+core,src/boards,,,3157,2024,undecided,,,to read
+extension,extensions/zalo,channels,OpenClaw Zalo channel plugin for bot and webhook chats.,3153,4001,plugin,A chat channel; the first ones move to core as they're chosen,,proposed
+extension,extensions/openclaw-id-access,security,"Choose who can reach this claw remotely: invite people, approve their requests, and see and remove members.",3141,1436,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+package,packages/model-catalog-core,,,3044,1213,undecided,,,to read
+repo,.github,,,2985,52,drop,"OpenClaw's own build, CI, release, editor or agent tooling",,proposed
+extension,extensions/twitch,channels,OpenClaw Twitch channel plugin for chat and moderation workflows.,2941,2534,plugin,A chat channel; the first ones move to core as they're chosen,,proposed
+core,src/utils,,,2917,1801,undecided,,,to read
+extension,extensions/openshell,security,OpenClaw sandbox backend for the NVIDIA OpenShell CLI with mirrored local workspaces and SSH command execution.,2909,4759,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/github-copilot,models,,2878,3629,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/minimax,models,,2827,2599,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+core,src/decisions,,,2699,3480,undecided,,,to read
+extension,extensions/diagnostics-prometheus,infrastructure,OpenClaw diagnostics Prometheus exporter for runtime metrics.,2690,4053,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+core,src/context-engine,,,2636,3122,undecided,,,to read
+extension,extensions/visitor-access,security,Manage expiring visitor grants through one Cloudflare Access email policy.,2566,3002,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+package,packages/llm-core,,,2565,1057,core,Read for step 1 (docs/port/models.md),core/src/models,in progress
+package,packages/sdk,,,2515,3834,undecided,,,to read
+extension,extensions/qa-channel,developer-tools,OpenClaw QA synthetic channel plugin.,2299,2717,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+core,src/mcp,,,2249,2170,undecided,,,to read
+extension,extensions/microsoft-foundry,models,,2177,1338,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+core,src/(files),,,2128,3723,undecided,,,to read
+crate,crates/openclaw-gateway-client,,,2070,1616,undecided,,,to read
+extension,extensions/beam,developer-tools,,2061,2377,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/mxc,security,OS-level sandboxed tool execution via MXC: runs commands in a Windows ProcessContainer with configured MXC policy files.,2015,1662,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/onnx,developer-tools,Local typed decisions using pinned ONNX classifiers.,1944,922,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+core,src/pairing,,,1925,1223,undecided,,,to read
+core,src/projects,,,1910,2031,undecided,,,to read
+extension,extensions/onepassword,security,1Password SecretRef resolver and curated agent broker with approval policy and SQLite audit history.,1899,2117,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/opencode,models,,1876,2897,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+package,packages/terminal-core,,,1793,1127,undecided,,,to read
+core,src/model-catalog,,,1730,2027,undecided,,,to read
+core,src/video-generation,,,1672,1185,undecided,,,to read
+package,packages/acp-core,,,1669,630,undecided,,,to read
+extension,extensions/a2a,agent-orchestration,A2A v1.0 Agent-to-Agent protocol channel plugin.,1647,2035,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+core,src/routing,,,1620,1136,undecided,,,to read
+extension,extensions/mcp-events,scheduling,Subscribe to events from configured MCP accounts and trigger authored automations.,1611,689,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+core,src/canvas,,,1579,1699,undecided,,,to read
+repo,security,,,1552,0,drop,Read as reference for behavior and threats; not shipped,,proposed
+crate,crates/openclaw-iroh-node,,Node.js binding for iroh endpoints and streams with Buffer-based I/O,1512,1203,undecided,,,to read
+extension,extensions/fal,media,,1489,1557,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/muse,agent-runtimes,Runs Meta models through the Muse Code CLI.,1486,1491,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+app,apps/swabble,,,1417,298,undecided,,,to read
+extension,extensions/deepinfra,models,,1365,2402,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/device-pair,security,Generate setup codes and approve device pairing requests.,1352,1464,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/code-mode-quickjs,infrastructure,Hardened JavaScript execution for Code Mode using QuickJS in WebAssembly.,1270,814,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/session-share,inbox-collaboration,,1229,598,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+core,src/interactive,,,1201,750,undecided,,,to read
+extension,extensions/migrate-claude,integrations,"Imports Claude Code and Claude Desktop instructions, MCP servers, skills, and safe configuration into OpenClaw.",1177,877,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+core,src/storage,,,1168,411,undecided,,,to read
+extension,extensions/firecrawl,web,,1147,1015,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/qwen,models,,1108,1115,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/elevenlabs,voice,,1095,851,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+package,packages/media-core,,,1092,837,undecided,,,to read
+core,src/memory-host-sdk,,,1085,211,drop,A plugin interface for memory backends; ours has one memory (docs/port/memory.md),,decided
+core,src/image-generation,,,1067,876,undecided,,,to read
+core,src/chat,,,1065,274,undecided,,,to read
+extension,extensions/imap,inbox-collaboration,Watch IMAP mailboxes and dispatch authenticated incoming email to isolated agent sessions.,1061,1222,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/comfy,media,,1049,1126,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/zai,models,,1007,777,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/apple-fm,models,On-device Apple Intelligence inference for lightweight setup and short tasks.,981,506,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/parallel,web,,975,964,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+package,packages/net-policy,,,949,435,undecided,,,to read
+extension,extensions/radius,models,Radius model gateway provider.,947,638,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+package,packages/session-url-contract,,,932,390,undecided,,,to read
+extension,extensions/typesafe,developer-tools,Typed decision provider for hosted Jev and local System One models.,922,983,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/zoom-meetings,voice,Join Zoom meetings as a Chrome browser guest.,843,816,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/canvas,documents-files,Presents hosted widget documents on paired macOS panels.,841,718,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+crate,crates/openclaw-iroh-ffi,,,835,309,undecided,,,to read
+extension,extensions/omlx,models,,814,1017,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/deepgram,voice,"Deepgram audio transcription with Nova and Flux models, plus realtime speech recognition.",794,789,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/raft,channels,OpenClaw Raft channel plugin for secure CLI wake bridges.,792,584,plugin,A chat channel; the first ones move to core as they're chosen,,proposed
+extension,extensions/anthropic-vertex,models,OpenClaw Anthropic Vertex provider plugin for Claude models on Google Vertex AI.,757,1006,drop,"Claude on Google Cloud needs a Google Cloud project and sign-in, which people who aren't engineers don't have; revisit if asked",,decided
+package,packages/workboard-contract,,,747,63,undecided,,,to read
+core,src/web-search,,,746,1035,undecided,,,to read
+core,src/media-generation,,,742,549,undecided,,,to read
+package,packages/mermaid-renderer,,,741,0,undecided,,,to read
+extension,extensions/chutes,models,,738,468,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/slack-huddles,voice,Join Slack huddles through a dedicated Slack user in Chrome.,732,1324,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/teams-meetings,voice,Join Microsoft Teams meetings as a Chrome browser guest.,725,1864,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/vydra,media,,694,612,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/amazon-bedrock-mantle,models,"OpenClaw Amazon Bedrock Mantle provider plugin for OpenAI Responses, Chat Completions, and Anthropic Messages routing.",685,700,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+bundled-skill,skills/skill-creator,skill,"Author or review AgentSkills: create, repair, validate, or restructure SKILL.md files and bundled resources.",666,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+extension,extensions/levanto,models,"Native Yes/No, Choice, Scale, Sort, and Tags decisions with explicit abstention.",664,669,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+core,src/realtime-transcription,,,662,539,undecided,,,to read
+extension,extensions/perplexity,web models,,655,343,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/tavily,web,,650,579,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+package,packages/media-generation-core,,,645,170,undecided,,,to read
+extension,extensions/brave,web,OpenClaw Brave Search provider plugin for web search.,640,453,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/cloudflare,infrastructure,Cloudflare R2 storage for named OpenClaw storage locations.,626,528,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/kimi-coding,models,,609,1181,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/linux-node,infrastructure,"Desktop notifications, camera capture, and location for Linux node hosts.",595,391,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/moonshot,models,,594,1203,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/pixverse,media,OpenClaw PixVerse video generation provider plugin.,593,354,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/vault,security,HashiCorp Vault SecretRef provider integration.,593,487,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/baseten,models,OpenClaw Baseten provider plugin.,576,1042,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/xiaomi,models,,565,526,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/venice,models,,550,533,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+core,src/session-cards,,,544,414,undecided,,,to read
+extension,extensions/opencode-go,models,,533,830,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/fish-audio-speech,voice,"Fish Audio hosted text-to-speech with streaming, voice notes, and telephony output.",530,170,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/mistral,models,,527,582,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/deepseek,models,,520,820,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/inworld,voice,"Inworld streaming text-to-speech (MP3, OGG_OPUS, PCM telephony).",510,549,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/autoreview,developer-tools,Review changes in the current sandbox with the installed Auto Review helper.,503,236,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+core,src/music-generation,,,497,475,undecided,,,to read
+extension,extensions/kie,media,,493,182,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+bundled-skill,skills/model-usage,skill,"Summarize CodexBar local cost logs by model for Codex or Claude, including current or full breakdowns.",489,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+extension,extensions/litellm,models,,483,676,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+core,src/model-picker,,,467,925,undecided,,,to read
+extension,extensions/exa,web,,457,289,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/volcengine,models,,457,346,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+package,packages/media-understanding-common,,,449,147,undecided,,,to read
+app,apps/macos-mlx-tts,,,448,439,undecided,,,to read
+extension,extensions/lobster,agent-orchestration,Lobster workflow tool plugin for typed pipelines and resumable approvals.,445,459,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+package,packages/retry,,,436,443,undecided,,,to read
+extension,extensions/cloudflare-ai-gateway,models,,431,163,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+bundled-skill,skills/meme-maker,skill,"Search meme templates, suggest formats, and generate local or hosted image memes.",424,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+extension,extensions/bifrost,models,,416,219,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/vercel-ai-gateway,models,,413,186,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/geolocation,infrastructure,Resolves client IP addresses to a coarse city using a locally cached IP-geolocation database.,393,527,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+repo,examples,,,386,0,drop,"OpenClaw's own build, CI, release, editor or agent tooling",,proposed
+extension,extensions/azure-speech,voice,"Azure AI Speech text-to-speech (MP3, native Ogg/Opus voice notes, PCM telephony).",381,558,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/novita,models,,380,241,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/runway,media,,369,340,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/tts-local-cli,voice,,369,663,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/rerank,models,Use any /rerank endpoint as a Decision model.,360,219,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/llm-task,agent-orchestration,Generic JSON-only LLM tool for structured tasks callable from workflows.,357,297,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/bonjour,infrastructure,Advertise the local OpenClaw gateway over Bonjour/mDNS.,356,478,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/together,models,,354,442,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+core,src/test-helpers,,,346,176,drop,OpenClaw's test helpers; ours come with our tests,,proposed
+extension,extensions/searxng,web,,344,318,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/tencent,models,,341,264,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/kilocode,models,,340,349,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/byteplus,models,,333,505,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+core,src/memory,,,330,214,core,"One memory: plain files the person edits, searched by keyword on this computer; no vectors, no dreaming (docs/port/memory.md)",core/src/memory,decided
+extension,extensions/arcee,models,,310,270,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/vllm,models,,302,407,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/microsoft,voice,,299,369,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/nvidia,models,,298,291,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/advisor,agent-orchestration,Reviews ongoing agent work on the session's own model and offers one short correction.,296,189,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/meta,models,,294,797,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/duckduckgo,web,,283,240,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/document-extract,documents-files,Extract text and fallback page images from local document attachments.,280,301,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/talk-voice,voice,Manage Talk voice selection (list/set).,279,223,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+core,src/test-fixtures,,,273,0,drop,OpenClaw's test helpers; ours come with our tests,,proposed
+extension,extensions/fireworks,models,,272,319,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/voyage,memory,,269,213,drop,"Embeddings for vector memory, which ours doesn't use (docs/port/memory.md)",,decided
+package,packages/plugin-package-contract,,,254,84,undecided,,,to read
+extension,extensions/synthetic,models,,249,146,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/huggingface,models,,247,232,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+core,src/link-understanding,,,244,443,undecided,,,to read
+extension,extensions/admin-http-rpc,infrastructure,,230,212,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/requesty,models,,228,534,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+bundled-skill,skills/tmux,skill,"Control tmux sessions/panes for interactive CLIs: list, capture output, send keys, paste text, monitor prompts.",221,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+extension,extensions/subq,developer-tools,SubQ Snap typed decisions (not a conversational model).,220,195,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+core,src/provider-runtime,,,218,80,undecided,,,to read
+core,src/web-fetch,,,206,298,undecided,,,to read
+extension,extensions/gradium,voice,,202,223,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/longcat,models,OpenClaw LongCat provider plugin.,201,161,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/stepfun,models,,190,145,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/liquid-ai,models,,184,340,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/featherless,models,OpenClaw Featherless AI provider plugin.,179,168,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/cerebras,models,,174,137,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+package,packages/plugin-sdk,,,168,43,undecided,,,to read
+extension,extensions/web-readability,web,Extract readable article content from local HTML web fetch responses.,166,107,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+bundled-skill,skills/openai-whisper-api,skill,"OpenAI Audio Transcriptions API via curl; gpt-4o-transcribe, mini, diarize, or whisper-1.",166,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+extension,extensions/copilot-proxy,models,,136,0,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/fastino,models,"Native GLiDE Boolean, Choice and Score decisions.",134,0,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/agent-guidance,other,Shares instruction files across selected agents without editing their workspace files.,129,159,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/tokenjuice,context,Compacts exec and bash tool results with tokenjuice reducers.,123,221,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/diffs-language-pack,developer-tools,Adds syntax highlighting for languages outside the default diffs viewer set.,122,86,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/qianfan,models,,106,63,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+core,src/types,,,93,0,undecided,,,to read
+core,src/web,,,91,92,undecided,,,to read
+extension,extensions/cohere,models,OpenClaw Cohere provider plugin.,86,212,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+core,src/bootstrap,,,79,165,undecided,,,to read
+extension,extensions/celeris,models,,69,0,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/nace,models,,69,0,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/groq,models,,68,161,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/abliteration,models,OpenClaw Abliteration provider plugin.,59,178,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/alibaba,media,,58,160,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/gmi,models,OpenClaw GMI Cloud provider plugin.,54,93,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/particle,models,,43,267,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+extension,extensions/sglang,models,,34,28,drop,Proposed: an OpenAI-compatible endpoint in the model layer covers this provider; check when the layer is built,,proposed
+repo,tools,,,33,0,drop,"OpenClaw's own build, CI, release, editor or agent tooling",,proposed
+extension,extensions/senseaudio,voice,,32,83,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+bundled-skill,skills/create-template,skill,Turn this agent into a shareable Template for a person to review.,15,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+extension,extensions/image-generation-core,,OpenClaw image generation runtime package,6,0,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+core,src/compat,,,2,0,undecided,,,to read
+repo,.claude,,,0,0,drop,"OpenClaw's own build, CI, release, editor or agent tooling",,proposed
+repo,.openclaw,,,0,0,drop,"OpenClaw's own build, CI, release, editor or agent tooling",,proposed
+repo,.vscode,,,0,0,drop,"OpenClaw's own build, CI, release, editor or agent tooling",,proposed
+repo,CHANGELOG,,,0,0,drop,"OpenClaw's own build, CI, release, editor or agent tooling",,proposed
+app,apps/.i18n,,,0,0,undecided,,,to read
+crate,crates/(files),,,0,0,undecided,,,to read
+repo,custodian-skills,,,0,0,drop,"OpenClaw's own build, CI, release, editor or agent tooling",,proposed
+repo,deploy,,,0,0,drop,"OpenClaw's own build, CI, release, editor or agent tooling",,proposed
+repo,docs,,,0,2483,drop,Read as reference for behavior and threats; not shipped,,proposed
+extension,extensions/(files),,,0,1024,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+extension,extensions/test-support,,,0,896,plugin,"An optional capability, after the core's plugin interface exists",,proposed
+repo,git-hooks,,,0,0,drop,"OpenClaw's own build, CI, release, editor or agent tooling",,proposed
+package,packages/(files),,,0,0,undecided,,,to read
+repo,patches,,,0,0,drop,"OpenClaw's own build, CI, release, editor or agent tooling",,proposed
+repo,qa,,,0,52476,drop,"OpenClaw's own build, CI, release, editor or agent tooling",,proposed
+bundled-skill,skills/1password,skill,"Set up and use 1Password CLI for sign-in, desktop integration, and reading or injecting secrets.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/apple-notes,skill,"Create, view, edit, delete, search, move, or export Apple Notes via the memo CLI on macOS.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/apple-reminders,skill,"List, add, edit, complete, or delete Apple Reminders and reminder lists via remindctl.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/bear-notes,skill,"Create, search, and manage Bear notes via grizzly CLI.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/blogwatcher,skill,Monitor blogs and RSS/Atom feeds for updates using the blogwatcher CLI.,0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/blucli,skill,"BluOS CLI (blu) for discovery, playback, grouping, and volume.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/camsnap,skill,"Capture frames or clips from RTSP/ONVIF cameras and local webcams, including USB pan/tilt/zoom control.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/clawhub,skill,"Search ClawHub for plugins by default, or skills and agent Templates when requested; add Templates; install, verify, update, uninstall, publish, or sync skills.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/coding-agent,skill,"Delegate coding work to Codex, Claude Code, or OpenCode as background workers; not simple edits or read-only code lookup.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/control-ui,skill,"Operate and troubleshoot the OpenClaw Control UI: navigate connected clients, organize sessions, build session dashboards, and handle direct or Tailscale-hosted Gateways.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/diagram-maker,skill,"Create SVG/HTML or Excalidraw diagrams for concepts, architecture, flows, and whiteboards.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/eightctl,skill,"Control Eight Sleep pods (status, temperature, alarms, schedules).",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/gemini,skill,"Gemini CLI one-shot prompts, summaries, generation, skills, hooks, MCP, or Gemma routing.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/gh-issues,skill,"Fetch GitHub issues, select candidates, spawn background fix agents, open PRs, and optionally process PR review comments.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/gifgrep,skill,"Search GIF providers with CLI/TUI, download results, and extract stills/sheets.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/github,skill,"GitHub CLI for issues, PRs, CI/check logs, comments, reviews, releases, repos, and gh api queries.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/gog,skill,"Google Workspace CLI for Gmail, Calendar, Drive, Contacts, Sheets, and Docs.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/goplaces,skill,"Query Google Places for text search, place details, resolve, reviews, or scriptable JSON via goplaces.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/healthcheck,skill,"Audit/harden OpenClaw hosts: SSH, firewall, updates, exposure, backups, disk encryption, gateway security.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/himalaya,skill,"Himalaya CLI for IMAP/SMTP mail: list, read, search, compose, reply, forward, copy, move, delete.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/mcporter,skill,"List, configure, authenticate, call, and inspect MCP servers/tools with mcporter over HTTP or stdio.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/nano-pdf,skill,Edit PDFs with natural-language instructions using the nano-pdf CLI.,0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/node-connect,skill,"Diagnose OpenClaw Control UI browser and native Android, iOS, or macOS node connection failures across route, auth, pairing, QR/setup-code, and reconnect states.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/node-inspect-debugger,skill,"Debug Node.js with node inspect, --inspect, breakpoints, CDP, heap, and CPU profiles.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/notion,skill,"Notion CLI/API for pages, Markdown content, data sources, files, comments, search, Workers, and raw API calls.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/obsidian,skill,"Work with Obsidian vaults using the official obsidian CLI: read/search/create/edit notes, tasks, links, properties, plugins.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/openai-whisper,skill,Local speech-to-text with the Whisper CLI (no API key).,0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/openhue,skill,Control Philips Hue lights and scenes via the OpenHue CLI.,0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/oracle,skill,"Oracle CLI second-model review/debug/refactor/design with selected files, dry-run token checks, API or browser engine.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/ordercli,skill,Foodora-only CLI for checking past orders and active order status (Deliveroo WIP).,0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/peekaboo,skill,Capture and automate macOS UI with the Peekaboo CLI.,0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/(files),skill,,0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/python-debugpy,skill,"Debug Python with pdb, breakpoint(), post-mortem inspection, and debugpy remote attach.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/sag,skill,ElevenLabs text-to-speech with mac-style say UX.,0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/sherpa-onnx-tts,skill,"Local text-to-speech via sherpa-onnx (offline, no cloud)",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/songsee,skill,Generate spectrograms and feature-panel visualizations from audio with the songsee CLI.,0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/sonoscli,skill,Control Sonos speakers (discover/status/play/volume/group).,0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/spike,skill,"Run throwaway prototypes to validate feasibility, compare approaches, and report a verdict.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/spotify-player,skill,Terminal Spotify playback/search via spogo (preferred) or spotify_player.,0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/summarize,skill,"Summarize or transcribe URLs, YouTube/videos, podcasts, articles, transcripts, PDFs, and local files.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/things-mac,skill,"Add, update, list, search, or inspect Things 3 todos, inbox, today, projects, areas, and tags on macOS.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/trello,skill,"Manage Trello boards, lists, and cards via the Trello REST API.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/visualize,skill,"Create inline visuals for code and explanations, or author persistent OpenClaw dashboard widgets with show_widget.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/weather,skill,"Current weather and forecasts with web_fetch, falling back to wttr.in curl for locations, rain, temperature, travel planning.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+bundled-skill,skills/xurl,skill,"xurl CLI for authenticated X posts, replies, reads/search, DMs, media upload, followers, auth status, or raw v2 API calls.",0,0,compatible,A SKILL.md skill: hubnx Agent runs these as they are (MIT),,proposed
+core,src/docs,,,0,358,undecided,,,to read
+core,src/scripts,,,0,1516,undecided,,,to read
+repo,test,,,0,794788,drop,"OpenClaw's own build, CI, release, editor or agent tooling",,proposed
