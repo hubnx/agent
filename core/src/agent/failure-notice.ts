@@ -39,7 +39,8 @@ function failedWords(kind: NonNullable<TurnOutcome["error"]>["kind"], provider: 
     case "billing":
       return `${provider} says the account is out of credit. Add credit there, then ask again.`;
     case "spending_cap":
-      // hubnx Agent's own words (the amounts it checked), not the provider's.
+    case "needs_setup":
+      // hubnx Agent's own words (the amounts it checked; what to change in the AI's app), not the provider's.
       return message;
     case "rate_limited":
       return `${provider} is limiting requests right now. Ask again in a few minutes.`;

@@ -303,6 +303,23 @@ describe("runTurn", () => {
     await runTurn(turn, ask);
     expect(log[2]).toMatchObject({ type: "tool_result", outcome: "failed", output: "No tool named gone is available now." });
   });
+
+  it("withdraws streamed text that won't be the reply: before its round's steps, before a retry, and at the turn's end (0.1.1)", async () => {
+    const overloaded = new ModelError({ kind: "overloaded", provider: "Scripted", message: "busy", usage });
+    const { provider } = scriptedModel([{ type: "text", delta: "Let me look." }, call("c1"), done("tool_calls")], overloaded, [{ type: "text", delta: "Found it." }, done("finished")]);
+    const heard: string[] = [];
+    const { settings: turn } = settings(provider, { tools: [tool("lookup", async () => ({ output: "x", outcome: "succeeded" }))], onText: (delta) => heard.push(delta), onTextWithdrawn: () => heard.push("<withdrawn>"), onRetry: () => heard.push("<retry>") });
+    expect(await runTurn(turn, ask)).toMatchObject({ ended: "replied", text: "Found it." });
+    expect(heard).toEqual(["Let me look.", "<withdrawn>", "<retry>", "<withdrawn>", "Found it.", "<withdrawn>"]);
+  });
+
+  it("withdraws it when the turn fails, so a failure is never shown under half a reply", async () => {
+    const { provider } = scriptedModel(new ModelError({ kind: "auth", provider: "Scripted", message: "bad key" }));
+    const heard: string[] = [];
+    const { settings: turn } = settings(provider, { onTextWithdrawn: () => heard.push("<withdrawn>") });
+    expect(await runTurn(turn, ask)).toMatchObject({ ended: "failed" });
+    expect(heard).toEqual(["<withdrawn>"]);
+  });
 });
 
 describe("currentSeries", () => {

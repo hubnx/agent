@@ -59,6 +59,11 @@ export type TurnSettings = {
   readonly takeSteering: () => readonly (readonly UserPart[])[];
   readonly signal: AbortSignal;
   readonly onText?: (delta: string) => void;
+  /**
+   * The text streamed so far won't be the reply: its round went on to take steps, its call is tried again, or the turn
+   * ended (its reply is then said as a message). A window showing the reply as it's written clears it (0.1.1).
+   */
+  readonly onTextWithdrawn?: () => void;
   /** A reply searched the web: its results are outside content, and its pages' addresses are seen (guard.ts). */
   readonly searched?: (sources: readonly WebSource[]) => Promise<void>;
   /** A model call failed and is tried again: text already shown from it should be withdrawn. */
@@ -94,6 +99,15 @@ const maxRetryWindowMs = 120_000;
  * session saved it before compacting, so a crash during a summary couldn't lose it.
  */
 export async function runTurn(settings: TurnSettings, incoming: readonly UserPart[] | "already_in_series"): Promise<TurnOutcome> {
+  try {
+    return await runRounds(settings, incoming);
+  } finally {
+    // However it ended, before its reply is said: the reply never shows twice, and a failure never under old words.
+    settings.onTextWithdrawn?.();
+  }
+}
+
+async function runRounds(settings: TurnSettings, incoming: readonly UserPart[] | "already_in_series"): Promise<TurnOutcome> {
   const now = settings.now ?? (() => new Date());
   const at = () => now().toISOString();
   const { route, systemPrompt, tools: seriesTools } = settings.series.start;
@@ -134,6 +148,8 @@ export async function runTurn(settings: TurnSettings, incoming: readonly UserPar
         searches = searchHardStop;
         const stopped: LogEvent = { type: "search_stopped", at: at(), searches: searchHardStop };
         await record(stopped, currentSeries([settings.series.start, stopped])!.messages.at(-1));
+        // The cut-off call's words aren't kept, so they mustn't stay on screen before the new call's (the 2026-11-29 review).
+        settings.onTextWithdrawn?.();
         reply = (await callModel(settings, { model, system: systemPrompt, messages, tools: seriesTools, at }, null)) as ModelReply;
       } else reply = result;
     } catch (error) {
@@ -175,7 +191,11 @@ export async function runTurn(settings: TurnSettings, incoming: readonly UserPar
     // makes every later request one the provider refuses.
     const madeCalls = reply.calls.length > 0;
     // The provider paused its own long step (Anthropic's search): the next call, with this reply in it, goes on.
-    if (reply.stopReason === "paused" && !madeCalls) continue;
+    if (reply.stopReason === "paused" && !madeCalls) {
+      // The next call says it again with this reply in its context: a fresh draft, not this one twice.
+      settings.onTextWithdrawn?.();
+      continue;
+    }
     if (!madeCalls || (reply.stopReason !== "tool_calls" && reply.stopReason !== "finished")) {
       for (const entry of reply.calls) await recordResult(record, at, entry.call, heldBackOutcome(entry));
       if (reply.stopReason === "max_tokens") return finish("cut_off", reply.text);
@@ -183,6 +203,7 @@ export async function runTurn(settings: TurnSettings, incoming: readonly UserPar
       return finish(reply.text.trim() === "" && !madeCalls ? "empty" : "replied", reply.text);
     }
 
+    settings.onTextWithdrawn?.();
     const stopped = await runTools(settings, reply.calls, record, at);
     if (stopped) {
       await record({ type: "turn_interrupted", at: at(), reason: "stopped", detail: "stopped while tools were running" });
@@ -298,6 +319,7 @@ async function callModel(
       const canRetry = retryable.has(error.kind) && attempt < maxAttempts && Date.now() - started + waitMs <= maxRetryWindowMs && !settings.signal.aborted;
       if (!canRetry) throw error;
       settings.onRetry?.(attempt, waitMs);
+      settings.onTextWithdrawn?.();
       try {
         await sleep(waitMs, settings.signal);
       } catch {

@@ -249,6 +249,33 @@ describe("failures are told once, in plain words, then pause the schedule", () =
     const state = await scheduleStore(folder).state("s1");
     expect(state).toMatchObject({ status: "active", failuresInRow: 0, lastEnded: { outcome: "done", detail: "did nothing" } });
   });
+
+  it("doesn't count the person's Stop as a failure: six Stops in a row tell nothing and never pause it (roadmap › Debt, 0.1.1)", async () => {
+    const start = "2026-11-13T10:00:00.000Z";
+    await define({ name: "Price watch", timing: { kind: "every", minutes: 5 }, zone: "UTC", setUpAt: start });
+    const run = harness({ now: new Date() }, { model: async () => ({ kind: "stopped" }) });
+    for (let step = 1; step <= 6; step++) await run.tickAt(minutes(start, step * 5));
+    expect(run.modelRuns).toHaveLength(6);
+    expect(run.told).toEqual([]);
+    const state = await scheduleStore(folder).state("s1");
+    expect(state).toMatchObject({ status: "active", failuresInRow: 0, lastEnded: { outcome: "stopped", detail: null } });
+  });
+
+  it("neither breaks nor ends a run of failures with a Stop, and doesn't say it works again after one", async () => {
+    const start = "2026-11-13T10:00:00.000Z";
+    const answers: ModelRunResult[] = [
+      { kind: "failed", notice: "Anthropic was busy or down.", scheduleLimit: false },
+      { kind: "failed", notice: "Anthropic was busy or down.", scheduleLimit: false },
+      { kind: "stopped" },
+    ];
+    await define({ name: "Price watch", timing: { kind: "every", minutes: 5 }, zone: "UTC", setUpAt: start });
+    const run = harness({ now: new Date() }, { model: async () => answers.shift() ?? { kind: "replied", text: "done" } });
+    for (let step = 1; step <= 3; step++) await run.tickAt(minutes(start, step * 5));
+    expect(run.told).toEqual(["Price watch didn't work: Anthropic was busy or down. It tries again today at 10:15 AM (UTC time)."]);
+    expect(await scheduleStore(folder).state("s1")).toMatchObject({ failuresInRow: 2 });
+    await run.tickAt(minutes(start, 20));
+    expect(run.told.slice(1)).toEqual(["done", "Price watch works again."]);
+  });
 });
 
 describe("a schedule's own limit", () => {

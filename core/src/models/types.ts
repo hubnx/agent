@@ -133,6 +133,7 @@ export type ModelErrorKind =
   | "plan_limit"
   | "overloaded" // the provider is down or busy; worth retrying later
   | "bad_request" // our request was wrong; retrying won't help
+  | "needs_setup" // the AI's own app on this computer needs a setting changed (LM Studio's context); its message says how
   | "network"
   | "cancelled"
   | "malformed_response"; // the provider answered something we couldn't read

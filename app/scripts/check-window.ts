@@ -4,6 +4,7 @@
  * - finding 1: the core's process dies under the window; the window says so and disables the message box instead
  *   of losing what's typed; two quick presses of "Try again" start one core, not two; the window reconnects to it
  *   and the conversation goes on.
+ * - 0.1.1: a reply shows as it's written, then the finished reply takes its place (draft.png, finished.png).
  * Result in surehand/local/window-check/result.txt (cleared first).
  *
  *   pnpm build && pnpm exec node scripts/check-window.ts
@@ -12,7 +13,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { dataFolder, launchApp, leftRunning, local } from "./app-run.ts";
-import { standInModel } from "./stand-in-model.ts";
+import { slowReply, standInModel } from "./stand-in-model.ts";
 
 const out = path.join(local, "window-check");
 await rm(out, { recursive: true, force: true });
@@ -63,6 +64,19 @@ try {
     await box.press("Enter");
     await page.locator(".message.surehand").filter({ hasText: "OK." }).waitFor({ timeout: 20_000 });
     check(true, "the window reconnected: a message to the new core was answered");
+
+    // 0.1.1: the reply grows in the window as it's written, then the finished reply takes its place, once.
+    await box.fill("Explain the receipts slowly");
+    await box.press("Enter");
+    const draft = page.locator(".message.surehand.draft");
+    await draft.waitFor({ timeout: 20_000 });
+    const partly = (await draft.innerText()).trim();
+    await page.screenshot({ path: path.join(out, "draft.png") });
+    check(partly.length > 0 && slowReply.startsWith(partly) && partly.length < slowReply.length, `the reply shows as it's written ("${partly}")`);
+    const finished = page.locator(".message.surehand:not(.draft)").filter({ hasText: slowReply });
+    await finished.waitFor({ timeout: 20_000 });
+    await page.screenshot({ path: path.join(out, "finished.png") });
+    check((await draft.count()) === 0 && (await finished.count()) === 1, "the finished reply takes the growing one's place, shown once");
   } finally {
     await close();
   }

@@ -189,6 +189,7 @@ function scheduleRunRows(events: readonly ScheduleEvent[], timeZone: string): Lo
     claimed.delete(event.runId);
     const told = run.definition.action.kind === "tell" ? run.definition.action.text : (run.finding ?? "what it found");
     if (event.outcome === "done") rows.push(row(run.at, "done", `Your schedule “${run.definition.name}” told you: ${quoted(told)}`));
+    else if (event.outcome === "stopped") rows.push(row(run.at, "may_have_happened", `You stopped your schedule “${run.definition.name}”: it may have partly happened`));
     else if (event.outcome === "interrupted") rows.push(row(run.at, "may_have_happened", `Your schedule “${run.definition.name}” was cut off when hubnx Agent stopped: it may have partly happened`));
     else rows.push(row(run.at, "may_have_happened", `Your schedule “${run.definition.name}” didn't work: ${event.detail ?? "it failed"}`));
   }

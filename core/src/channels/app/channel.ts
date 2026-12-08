@@ -7,8 +7,11 @@ import type { AskedCard, PersonAnswer } from "../../agent/guard.ts";
 import { appChannelName, type Asking, type CardOutcome, type Channel, type IncomingMessage, type MessageOutcome, type Receipt, type SaidElsewhere, type TellExtras } from "../channel.ts";
 import { threadFile, type ThreadEntry } from "./thread.ts";
 
-/** What the window is sent as it happens: a new entry, or one that changed (a card answered, then settled), by its id. */
-export type WindowEvent = { readonly type: "entry"; readonly entry: ThreadEntry };
+/**
+ * What the window is sent as it happens: a new entry, or one that changed (a card answered, then settled), by its id;
+ * or the reply as it's being written (`draft`, null when it's over), which is never kept.
+ */
+export type WindowEvent = { readonly type: "entry"; readonly entry: ThreadEntry } | { readonly type: "draft"; readonly text: string | null };
 
 /** A card's buttons, as the window sends the person's choice. */
 export type CardChoice = PersonAnswer;
@@ -106,6 +109,10 @@ export function appChannel(options: AppChannelOptions) {
     lateBy: (_sentAt: Date) => null,
     async show(said: SaidElsewhere): Promise<void> {
       await add(message(said.by, said.text, said.via, said.receipt));
+    },
+    /** Shown at once and never kept: a window opened later sees the finished reply, not the draft. */
+    draft(text: string | null): void {
+      options.onEvent({ type: "draft", text });
     },
     async startedFresh(at: string, switched?: { readonly ai: string; readonly handedOver: boolean }): Promise<void> {
       await add({ kind: "fresh_start", id: newId(), at, ...(switched ? { switched } : {}) });

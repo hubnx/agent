@@ -19,7 +19,8 @@ afterEach(async () => {
 const card: AskedCard = { tool: "send_email", summary: "Send an email to Ann", object: "an email to Ann", facts: [], content: "Lunch at one?", recipient: "ann@example.com", costUsd: null, undoable: false, cameAfter: null, yes: "Send", no: "Don't send", done: "Sent", notDone: "Not sent", offerAlways: "Always send to Ann", callId: "call-1", answerBy: "2026-11-14T17:29:00Z", timeZone: "America/Los_Angeles", source: { kind: "person", at: "2026-11-14T17:14:00Z", words: "email Ann about lunch" } };
 
 function opened(answer: (message: IncomingMessage) => Promise<"answered" | "kept_for_restart"> = async () => "answered") {
-  const events: WindowEvent[] = [];
+  // Entries only: the reply's draft is tested beside the conversation (running.test.ts).
+  const events: Extract<WindowEvent, { type: "entry" }>[] = [];
   const problems: string[] = [];
   const received: IncomingMessage[] = [];
   const channel = appChannel({
@@ -28,7 +29,9 @@ function opened(answer: (message: IncomingMessage) => Promise<"answered" | "kept
       received.push(message);
       return answer(message);
     },
-    onEvent: (event) => events.push(event),
+    onEvent: (event) => {
+      if (event.type === "entry") events.push(event);
+    },
     onProblem: (text) => problems.push(text),
   });
   return { channel, events, problems, received };

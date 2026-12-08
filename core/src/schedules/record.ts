@@ -55,7 +55,7 @@ export type ScheduleEvent =
   | { readonly type: "first_look"; readonly at: string; readonly slot: string; readonly summary: string }
   /** Written before the action: from here the time is used, whatever happens next. */
   | ({ readonly type: "run_claimed"; readonly at: string } & PendingClaim)
-  | { readonly type: "run_ended"; readonly at: string; readonly runId: string; readonly outcome: "done" | "failed" | "interrupted" | "limit"; readonly detail: string | null }
+  | { readonly type: "run_ended"; readonly at: string; readonly runId: string; readonly outcome: "done" | "failed" | "interrupted" | "limit" | "stopped"; readonly detail: string | null }
   | { readonly type: "check_failed"; readonly at: string; readonly slot: string; readonly cause: string }
   /** A quiet check after failures: written only then, since it ends the run of failures. */
   | { readonly type: "check_ok"; readonly at: string; readonly slot: string }
@@ -436,8 +436,8 @@ function foldOne(state: RecordState | null, event: ScheduleEvent | null): Record
     case "run_claimed":
       return { ...state, lastSlot: later(state.lastSlot, event.slot), openRun: { runId: event.runId, slot: event.slot }, lastClaimRunId: event.runId };
     case "run_ended": {
-      // An interruption (hubnx Agent closed or stopped mid-run) isn't the schedule failing: it neither counts toward
-      // the pause after five failures nor ends a run of them (the second review).
+      // An interruption (hubnx Agent closed mid-run) or the person's Stop isn't the schedule failing: it neither counts
+      // toward the pause after five failures nor ends a run of them (the second review; 0.1.1 for Stop).
       const failed = event.outcome === "failed";
       return {
         ...state,

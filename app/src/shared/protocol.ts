@@ -22,10 +22,13 @@ export type CoreState =
   | { readonly kind: "failed"; readonly reason: string };
 
 /** The AI the person chooses (docs/decisions/v1-step2.md › 2b). */
+/** The apps that run an AI on this computer: Ollama, which hubnx Agent downloads models with, or LM Studio's own. */
+export type LocalRunner = Extract<ModelRoute, "ollama" | "lmstudio">;
+
 export type AiChoice =
   | { readonly kind: "plan" }
   | { readonly kind: "key"; readonly route: ModelRoute; readonly key: string; readonly model: string; readonly monthlyCapUsd: number }
-  | { readonly kind: "local"; readonly model: string };
+  | { readonly kind: "local"; readonly runner: LocalRunner; readonly model: string };
 
 /** A company's model as offered, with what a reminder costs on it (v1-step2.md › 2d); null where it has no price. */
 export type TierOffer = {
@@ -44,7 +47,12 @@ export type TierOffer = {
         readonly downloaded: boolean;
         /** About how long a reply takes here when it's slow, as measured (v1-step8.md › 3); null: not slow, or unknown. */
         readonly slowReplySeconds: number | null;
-      };
+      }
+    /**
+     * An AI LM Studio has (roadmap › Now and next 6): `loaded` now or loaded when hubnx Agent starts; `toolUse` null when
+     * an older LM Studio doesn't say (one it says can't use tools isn't offered); slow as measured from its own replies.
+     */
+    | { readonly kind: "lm_studio"; readonly loaded: boolean; readonly toolUse: true | null; readonly slowReplySeconds: number | null };
 };
 export type KeyedOffer = Omit<KeyedChoice, "tiers"> & { readonly tiers: readonly TierOffer[]; readonly startingModel: string };
 
@@ -78,6 +86,11 @@ export type AiChoices = {
     /** A stronger tier this computer fits, offered after a reply only where the AI in use runs on a graphics chip and
      *  answers quickly (v1-step8.md › 3); null otherwise, or when the one above is the best. */
     readonly stronger: StrongerLocal | null;
+    /**
+     * LM Studio, when its server runs here: the AIs it has that hubnx Agent can use, and how many it left out because
+     * LM Studio says they can't use tools. Null when it isn't running: the choice is Ollama's alone, as before.
+     */
+    readonly lmStudio: { readonly offers: readonly TierOffer[]; readonly withoutTools: number } | null;
   };
   /** Another agent's setup found here, to bring over (step 4). */
   readonly found: { readonly openclaw: boolean; readonly hermes: boolean };
@@ -285,6 +298,8 @@ export type ToWindow =
   | { readonly type: "answer"; readonly call: number; readonly value: unknown }
   | { readonly type: "refused"; readonly call: number; readonly reason: string }
   | { readonly type: "entry"; readonly entry: ThreadEntry }
+  /** The reply as it's being written, whole so far; null once it's over. Never kept (core/src/running/reply-draft.ts). */
+  | { readonly type: "draft"; readonly text: string | null }
   | { readonly type: "status"; readonly status: Status }
   | { readonly type: "state"; readonly state: CoreState }
   | { readonly type: "problem"; readonly text: string }

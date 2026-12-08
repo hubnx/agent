@@ -145,6 +145,7 @@ export function failureWords(kind: ModelErrorKind): string {
     plan_limit: "the ChatGPT plan's allowance is used up for now",
     overloaded: "the AI service is busy or down",
     bad_request: "the AI service refused the request",
+    needs_setup: "the AI's app on this computer needs a setting changed",
     network: "the AI service couldn't be reached",
     cancelled: "you stopped it",
     malformed_response: "the AI service's reply couldn't be read",

@@ -34,7 +34,7 @@ const settings: CoreSettings = { route: "anthropic", aiName: "Anthropic", model:
 const choices: AiChoices = {
   keyed: [{ route: "anthropic", company: "Anthropic (Claude)", keyPage: "https://console.anthropic.com/settings/keys", tiers: settings.tiers, startingModel: "claude-sonnet-5-5" }],
   current: null,
-  local: { running: true, memoryGb: 16, model: "qwen3.5:9b", name: "Qwen 3.5 (9B)", fit: "balanced", downloadGb: 7.6, minutes: 21, downloaded: false, slowHere: false, stronger: { model: "qwen3.8:27b", name: "Qwen 3.8 (27B)", downloadGb: 18, minutes: 50, downloaded: false } },
+  local: { running: true, memoryGb: 16, model: "qwen3.5:9b", name: "Qwen 3.5 (9B)", fit: "balanced", downloadGb: 7.6, minutes: 21, downloaded: false, slowHere: false, stronger: { model: "qwen3.8:27b", name: "Qwen 3.8 (27B)", downloadGb: 18, minutes: 50, downloaded: false }, lmStudio: { offers: [{ model: "qwen/qwen3-8b", name: "Qwen3 8B", offer: { kind: "lm_studio", loaded: true, toolUse: true, slowReplySeconds: null } }], withoutTools: 1 } },
   found: { openclaw: true, hermes: false },
 };
 
@@ -46,7 +46,7 @@ const requests: { readonly [Method in WindowRequest["method"]]: Extract<WindowRe
   ask_again: { method: "ask_again", callId: "c1" },
   ai_choices: { method: "ai_choices" },
   pull_model: { method: "pull_model", model: "qwen3.5:9b" },
-  choose_ai: { method: "choose_ai", choice: { kind: "local", model: "qwen3.5:9b" } },
+  choose_ai: { method: "choose_ai", choice: { kind: "local", runner: "ollama", model: "qwen3.5:9b" } },
   settings: { method: "settings" },
   change_settings: { method: "change_settings", changes: { monthlyCapUsd: 25, quietHours: { from: 23, until: 6 } } },
   change_model: { method: "change_model", model: "claude-opus-5-5", scheduleModel: "claude-haiku-5-5" },
@@ -86,6 +86,7 @@ const events: { readonly [Kind in ToWindow["type"]]: Extract<ToWindow, { type: K
   answer: { type: "answer", call: 1, value: answers.thread },
   refused: { type: "refused", call: 2, reason: "hubnx Agent isn't running" },
   entry: { type: "entry", entry: entries[2]! },
+  draft: { type: "draft", text: "The price is $129" },
   status: { type: "status", status: { kind: "waiting", cards: 1, alsoWorking: false } },
   state: { type: "state", state: { kind: "choose_ai", firstRun: true, reason: null } },
   problem: { type: "problem", text: "Couldn't save the thread" },

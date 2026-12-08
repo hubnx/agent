@@ -193,9 +193,36 @@ function entryView(entry: ThreadEntry): HTMLElement {
   );
 }
 
+// The reply as it's being written: one at a time, at the thread's end, never kept (core/src/running/reply-draft.ts).
+let draft: HTMLElement | null = null;
+
+/** Shows the reply so far where the finished one will go; null takes it away (the finished reply comes as an entry). */
+function showDraft(text: string | null): void {
+  if (text === null || !conversationShown || arrivedWhileLoading !== null) {
+    draft?.remove();
+    draft = null;
+    return;
+  }
+  const atBottom = following || nearBottom();
+  thread.querySelector(".welcome")?.remove();
+  const view = entryView({ kind: "message", id: "draft", at: new Date().toISOString(), by: "surehand", text, via: null });
+  view.classList.add("draft");
+  // Read once, finished: a screen reader isn't made to follow every word as it comes.
+  view.setAttribute("aria-hidden", "true");
+  if (draft?.isConnected) draft.replaceWith(view);
+  else thread.append(view);
+  draft = view;
+  if (atBottom) {
+    scroller.scrollTop = scroller.scrollHeight;
+    following = true;
+  }
+}
+
 /** A new entry goes at the end; a changed one (a card answered) replaces itself where it is. */
 function show(entry: ThreadEntry): void {
   const atBottom = following || nearBottom();
+  // The finished reply takes the draft's place; a card or a message the person sends meanwhile goes before it.
+  if (entry.kind === "message" && entry.by === "surehand") showDraft(null);
   thread.querySelector(".welcome")?.remove();
   const view = entryView(entry);
   // Its moment, for the Log's rows to find their place.
@@ -203,6 +230,7 @@ function show(entry: ThreadEntry): void {
   const before = shown.get(entry.id);
   if (before) before.replaceWith(view);
   else thread.append(view);
+  if (draft?.isConnected && !before) thread.append(draft);
   shown.set(entry.id, view);
   if (entry.kind === "card" && entry.ended === null) offerNotificationsUnder(view);
   if (atBottom || (entry.kind === "message" && entry.by === "person" && !entry.via)) {
@@ -364,7 +392,8 @@ surehand.onEvent((event) => {
         if (!offered) askDailyCountUnder(reply);
       });
     }
-  } else if (event.type === "pull") for (const listener of pullListeners.values()) listener(event.model, event.completed, event.total);
+  } else if (event.type === "draft") showDraft(event.text);
+  else if (event.type === "pull") for (const listener of pullListeners.values()) listener(event.model, event.completed, event.total);
   else if (event.type === "meter") showMeter(event.meter);
   else notice("problem", event.text, [button(words.window.dismiss, () => closeNotice("problem"))]);
 });

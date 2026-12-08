@@ -70,7 +70,7 @@ export function scheduleManager(options: {
             : state.pausedBy === "limit"
               ? "Paused until next month: it reached its limit."
               : "Paused by you.",
-      lastRun: ended ? `Last run ${describeWhen(new Date(ended.at), definition.zone, at)}: ${ended.outcome === "done" ? (ended.detail ?? "done") : `${ended.outcome}${ended.detail ? `, ${ended.detail}` : ""}`}.` : null,
+      lastRun: ended ? `Last run ${describeWhen(new Date(ended.at), definition.zone, at)}: ${ended.outcome === "done" ? (ended.detail ?? "done") : ended.outcome === "stopped" ? "you stopped it" : `${ended.outcome}${ended.detail ? `, ${ended.detail}` : ""}`}.` : null,
       quietToday: quiet.day === today && quiet.quietChecks > 0 ? `Checked ${quiet.quietChecks === 1 ? "once" : `${quiet.quietChecks} times`} today, nothing new.` : null,
       spending: options.ledger && definition.action.kind === "ask_model" ? `$${(await options.ledger.spentBy(`schedule:${id}`, at)).toFixed(2)} of $${definition.monthlyLimitUsd.toFixed(2)} spent this month.` : null,
       hasCheck: definition.check.kind !== "always",

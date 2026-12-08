@@ -2,11 +2,11 @@
 // to bring over), then "Choose the AI hubnx Agent uses": three compact choices side by side, each with what it costs
 // (v1-step2.md › Review of 2b, 1: one choice per screen). Your ChatGPT plan starts from its card; a key from an AI
 // company, or this computer, opens that choice alone, with its details (the key's monthly limit; Ollama and the model
-// chosen by this computer's memory, its size and time said before it downloads). A button that connects or spends
-// never answers Return (v1-step2.md › Notes).
+// chosen by this computer's memory, its size and time said before it downloads; LM Studio's own AIs first when it's
+// running: roadmap › Now and next 6). A button that connects or spends never answers Return (v1-step2.md › Notes).
 import iconUrl from "../../brand/icon.svg";
-import type { AiChoice, AiChoices, KeyedOffer, SurehandBridge } from "../shared/protocol.ts";
-import { tierCost, tierName, words } from "../shared/words.ts";
+import type { AiChoice, AiChoices, KeyedOffer, SurehandBridge, TierOffer } from "../shared/protocol.ts";
+import { tierCost, tierName, tierSpeed, words } from "../shared/words.ts";
 import { anyModelPicker } from "./any-model-view.ts";
 import { button, element } from "./dom.ts";
 
@@ -107,7 +107,7 @@ function chooser(container: HTMLElement, choices: AiChoices, options: ChooseAiOp
     movedOn = true;
     void surehand.request({ method: "cancel_choice" }).catch(() => undefined);
   };
-  const inUse: Choice | null = !options.switching || choices.current === null ? null : choices.current === "chatgpt" ? "plan" : choices.current === "ollama" ? "computer" : choices.keyed.some((each) => each.route === choices.current) ? "key" : null;
+  const inUse: Choice | null = !options.switching || choices.current === null ? null : choices.current === "chatgpt" ? "plan" : choices.current === "ollama" || choices.current === "lmstudio" ? "computer" : choices.keyed.some((each) => each.route === choices.current) ? "key" : null;
   // Each screen gets its own: one element can't sit on three screens.
   const cancel = () => (options.switching ? element("div", { className: "choose-actions" }, button(said.cancel, () => (moveOn(), options.switching!.cancel()), "quiet")) : null);
   const show = (screen: HTMLElement, focus: HTMLElement) => {
@@ -168,12 +168,13 @@ function chooser(container: HTMLElement, choices: AiChoices, options: ChooseAiOp
     cancel(),
   );
 
-  /** One choice, alone, with its details; "All choices" goes back. */
-  const detail = (detailTitle: string, line: string, ...body: (Node | null)[]) => {
+  /** One choice, alone, with its details in one card or more; "All choices" goes back. */
+  const detail = (detailTitle: string, line: string, cards: readonly (Node | null)[]) => {
     const back = button(`← ${said.allChoices}`, () => show(choicesScreen, title), "quiet back");
     const own = heading(detailTitle);
-    return { screen: element("section", { className: "choose-screen" }, element("div", { className: "choose-actions" }, back), own, element("p", { className: "choose-help", textContent: line }), element("article", { className: "choose-card" }, ...body), cancel()), heading: own };
+    return { screen: element("section", { className: "choose-screen" }, element("div", { className: "choose-actions" }, back), own, element("p", { className: "choose-help", textContent: line }), ...cards, cancel()), heading: own };
   };
+  const card = (...body: (Node | null)[]) => element("article", { className: "choose-card" }, ...body);
 
   // A key from an AI company.
   const keyError = errorLine();
@@ -213,9 +214,7 @@ function chooser(container: HTMLElement, choices: AiChoices, options: ChooseAiOp
   const key = element("input", { type: "password", id: "choose-key", autocomplete: "off", spellcheck: false });
   const limit = element("input", { type: "number", id: "choose-limit", min: "0", max: "10000", step: "1", value: "20" });
   const save = deliberate(said.saveAndStart, () => void choose({ kind: "key", route: chosen().route, key: key.value, model: which.value === "" ? (pickedAny ?? "") : which.value, monthlyCapUsd: limit.value.trim() === "" ? Number.NaN : Number(limit.value) }, keyError).catch(() => undefined), "primary");
-  const keyScreen = detail(
-    said.keyTitle,
-    said.keyDetail,
+  const keyScreen = detail(said.keyTitle, said.keyDetail, [card(
     element("label", { className: "choose-label", htmlFor: "choose-company", textContent: said.company }),
     element("div", { className: "choose-inline" }, company, getKey),
     element("label", { className: "choose-label", htmlFor: "choose-key", textContent: said.keyLabel }),
@@ -231,7 +230,7 @@ function chooser(container: HTMLElement, choices: AiChoices, options: ChooseAiOp
     element("p", { className: "choose-help", textContent: said.limitHelp }),
     element("div", { className: "choose-actions" }, save),
     keyError.line,
-  );
+  )]);
   const openKey = () => {
     moveOn();
     show(keyScreen.screen, keyScreen.heading);
@@ -240,6 +239,8 @@ function chooser(container: HTMLElement, choices: AiChoices, options: ChooseAiOp
   // This computer.
   const computerError = errorLine();
   const local = choices.local;
+  const lmStudio = local.lmStudio;
+  const lmStudioUsable = lmStudio !== null && lmStudio.offers.length > 0;
   const progress = element("progress", { max: 1, value: 0 });
   const progressLine = element("p", { className: "choose-help", attributes: { role: "status" } });
   progress.hidden = true;
@@ -267,9 +268,10 @@ function chooser(container: HTMLElement, choices: AiChoices, options: ChooseAiOp
             return;
           }
         }
-        await choose({ kind: "local", model: local.model }, computerError).catch(() => undefined);
+        await choose({ kind: "local", runner: "ollama", model: local.model }, computerError).catch(() => undefined);
       })(),
-    "primary",
+    // The first step when Ollama is the only way here; beside LM Studio's AI, ready now, it's the other one.
+    lmStudioUsable ? "" : "primary",
   );
   // Said before anything is downloaded, Ollama installed or not, beside the other notes: the choice stays the person's.
   const slowLine = local.slowHere ? element("p", { className: "choose-help", textContent: said.slowHere }) : null;
@@ -290,7 +292,38 @@ function chooser(container: HTMLElement, choices: AiChoices, options: ChooseAiOp
         // Asks this computer afresh, once Ollama is installed, and comes back to this choice.
         element("div", { className: "choose-actions" }, button(`${said.getOllama} ↗`, () => options.openLink("https://ollama.com/download")), button(said.checkAgain, () => void recheck())),
       ];
-  const computerScreen = detail(said.computerTitle, said.computerDetail, ...computerBody, computerError.line, element("p", { className: "choose-help", textContent: said.rulesHold }));
+  // LM Studio, found running: its own AIs to pick from, ready without a download. Ollama's card follows only when Ollama
+  // runs too, or when LM Studio has nothing hubnx Agent can use; not running, the screen is Ollama's alone, as before.
+  const lmStudioCard = lmStudio === null ? null : lmStudioChoice(lmStudio.offers, lmStudio.withoutTools);
+  function lmStudioChoice(offers: readonly TierOffer[], withoutTools: number): HTMLElement {
+    const titled = (...body: (Node | null)[]) => card(element("h2", { textContent: said.lmStudioTitle }), ...body);
+    if (offers.length === 0) {
+      return titled(element("p", { className: "choose-detail", textContent: withoutTools > 0 ? said.lmStudioNoTools : said.lmStudioEmpty }), element("div", { className: "choose-actions" }, button(said.checkAgain, () => void recheck())));
+    }
+    const pick = element("select", { id: "choose-lm-studio", className: "choose-wide" }, ...offers.map((offer) => element("option", { value: offer.model, textContent: tierName(offer) })));
+    // Whether it's loaded, and how slow it is here when measured so, under the field (never cut off inside it).
+    const state = element("p", { className: "choose-cost-line", attributes: { "aria-live": "polite" } });
+    const sayState = () => {
+      const offer = offers.find((each) => each.model === pick.value)!;
+      const slow = tierSpeed(offer, offers, "");
+      state.textContent = slow ? `${tierCost(offer)} · ${slow}` : tierCost(offer);
+    };
+    pick.addEventListener("change", sayState);
+    sayState();
+    const start = deliberate(said.startWithLmStudio, () => void choose({ kind: "local", runner: "lmstudio", model: pick.value }, computerError).catch(() => undefined), "primary");
+    return titled(
+      element("p", { className: "choose-help", textContent: said.lmStudioLine }),
+      element("label", { className: "choose-label", htmlFor: "choose-lm-studio", textContent: said.lmStudioWhich }),
+      pick,
+      state,
+      // An older LM Studio doesn't say which can use tools: the person picks, knowing what it needs.
+      offers.some((offer) => offer.offer.kind === "lm_studio" && offer.offer.toolUse === null) ? element("p", { className: "choose-help", textContent: said.lmStudioTools }) : null,
+      element("div", { className: "choose-actions" }, start),
+    );
+  }
+  const ollamaShown = !lmStudioUsable || local.running;
+  const ollamaCard = !ollamaShown ? null : lmStudioCard === null ? card(...computerBody) : card(element("h2", { textContent: said.ollamaTitle }), ...computerBody);
+  const computerScreen = detail(said.computerTitle, said.computerDetail, [lmStudioCard, ollamaCard, computerError.line, element("p", { className: "choose-help", textContent: said.rulesHold })]);
   const openComputer = () => {
     moveOn();
     show(computerScreen.screen, computerScreen.heading);

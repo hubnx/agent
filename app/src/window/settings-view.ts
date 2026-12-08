@@ -198,7 +198,7 @@ export function settingsView(dialog: HTMLDialogElement, surehand: SurehandBridge
       schedules ? element("label", { className: "settings-label", htmlFor: "settings-schedule-model", textContent: words.settings.scheduleModel }) : null,
       schedules,
       schedules ? costUnder(schedules) : null,
-      element("p", { className: "settings-help", textContent: local ? words.settings.localModelHelp : words.settings.modelHelp }),
+      element("p", { className: "settings-help", textContent: core.route === "lmstudio" ? words.settings.lmStudioModelHelp : local ? words.settings.localModelHelp : words.settings.modelHelp }),
       element("div", { className: "settings-actions" }, use),
       said.line,
     );

@@ -29,6 +29,8 @@ export type ModelRunResult =
   | { readonly kind: "replied"; readonly text: string }
   /** No words and no step: told in fixed words, so the run doesn't seem lost. */
   | { readonly kind: "did_nothing" }
+  /** The person stopped it (the menu bar's Stop): recorded, never counted toward the pause after five failures. */
+  | { readonly kind: "stopped" }
   /** `scheduleLimit`: the schedule's own monthly limit refused it, which pauses it until the month turns. */
   | { readonly kind: "failed"; readonly notice: string; readonly scheduleLimit: boolean };
 
@@ -242,12 +244,12 @@ export function scheduleRunner(host: ScheduleHost) {
       await tellAndRecord(id, "paused", `${ended.detail} ${definition.name} is paused until next month, or until its limit is raised.`);
     } else if (ended.outcome === "failed") {
       await afterFailure(id, ended.detail ?? "It failed.");
-    } else if (wasFailing) {
+    } else if (ended.outcome === "done" && wasFailing) {
       await tellAndRecord(id, "works_again", `${definition.name} works again.`);
     }
   }
 
-  async function act(definition: ScheduleDefinition, claim: PendingClaim, dueAt: string | null): Promise<{ outcome: "done" | "failed" | "limit"; detail: string | null }> {
+  async function act(definition: ScheduleDefinition, claim: PendingClaim, dueAt: string | null): Promise<{ outcome: "done" | "failed" | "limit" | "stopped"; detail: string | null }> {
     const late = dueAt ? `\n(Due ${dueAt}.)` : "";
     try {
       switch (definition.action.kind) {
@@ -260,6 +262,7 @@ export function scheduleRunner(host: ScheduleHost) {
         case "ask_model": {
           const answer = await host.askModel({ schedule: definition, slot: claim.slot, finding: claim.finding, outsideContent: claim.outsideContent, dueAt, signal: stopping.signal });
           if (answer.kind === "failed") return { outcome: answer.scheduleLimit ? "limit" : "failed", detail: answer.notice };
+          if (answer.kind === "stopped") return { outcome: "stopped", detail: null };
           if (answer.kind === "did_nothing") {
             await host.tell(`${definition.name} ran and did nothing.`);
             return { outcome: "done", detail: "did nothing" };

@@ -249,7 +249,7 @@ describe("a scheduled model run after the second review", () => {
     const closing = new AbortController();
     closing.abort();
     const definition: ScheduleDefinition = { id: "s9", name: "Digest", timing: { kind: "daily", times: ["08:00"], weekdays: [1, 2, 3, 4, 5, 6, 7] }, zone: "UTC", check: { kind: "always" }, action: { kind: "ask_model", instruction: "x" }, monthlyLimitUsd: 1, setUpAt: "2026-11-12T12:00:00.000Z" };
-    expect(await askModel({ schedule: definition, slot: "2026-11-13T08:00:00.000Z", finding: null, outsideContent: null, dueAt: null, signal: closing.signal })).toMatchObject({ kind: "failed" });
+    expect(await askModel({ schedule: definition, slot: "2026-11-13T08:00:00.000Z", finding: null, outsideContent: null, dueAt: null, signal: closing.signal })).toEqual({ kind: "stopped" });
     expect(requests).toBe(0);
   });
 
@@ -295,6 +295,44 @@ describe("a scheduled model run after the second review", () => {
     expect(card.facts?.[0]).toBe("Next: today at 8:05 AM, 8:10 AM and 8:15 AM (UTC time)");
     clock = new Date("2026-11-13T08:07:00.000Z");
     expect(await set!.run(input, signal, { id: "c13" })).toMatchObject({ outcome: "succeeded", output: expect.stringContaining("Next: today at 8:10 AM") });
+  });
+
+  it("fails a run whose AI only wrote out a step as text, instead of calling it done (OpenClaw's #206441; 0.1.1)", async () => {
+    const writes: ModelProvider = {
+      displayName: "Scripted",
+      async *stream() {
+        yield { type: "text", delta: '<tool_call>\n{"name": "send_email", "arguments": {"to": "ann@example.com"}}\n</tool_call>' };
+        yield { type: "done", stopReason: "finished", usage };
+      },
+    };
+    const send: SafeTool = { spec: { name: "send_email", description: "", inputSchema: { type: "object" } }, safety: { effect: "sends", describe: () => ({ summary: "Send the report to ann@example.com", object: "the report to ann@example.com", undoable: false }) }, run: async () => ({ output: "sent", outcome: "succeeded" }) };
+    const askModel = scheduledModelRuns({
+      session: { dataFolder: folder, route: "ollama", model: "m", buildSystemPrompt: async () => "", tools: [send], askPerson: async () => "yes_once", grants: fileGrantStore(join(folder, "grants.json")), timeZone: "UTC", now },
+      providerFor: () => writes,
+    });
+    const definition: ScheduleDefinition = { id: "s12", name: "Report", timing: { kind: "daily", times: ["08:00"], weekdays: [1, 2, 3, 4, 5, 6, 7] }, zone: "UTC", check: { kind: "always" }, action: { kind: "ask_model", instruction: "Email Ann the report" }, monthlyLimitUsd: 1, setUpAt: "2026-11-12T12:00:00.000Z" };
+    expect(await askModel({ schedule: definition, slot: "2026-11-13T08:00:00.000Z", finding: null, outsideContent: null, dueAt: null, signal })).toEqual({ kind: "failed", notice: "The AI wrote out a step as text instead of taking it, so nothing was done.", scheduleLimit: false });
+  });
+
+  it("ends a run the person stopped as stopped, not failed, so Stop never pauses a schedule (roadmap › Debt; 0.1.1)", async () => {
+    const stopper = new AbortController();
+    const looking: ModelProvider = {
+      displayName: "Scripted",
+      async *stream() {
+        yield { type: "tool_call", call: { id: "l1", name: "lookup", input: {} } };
+        yield { type: "done", stopReason: "tool_calls", usage };
+      },
+    };
+    // A page that never answers: only the person's Stop ends the run.
+    const lookup: SafeTool = { spec: { name: "lookup", description: "", inputSchema: { type: "object" } }, safety: { effect: "reads", describe: () => ({ summary: "Look it up", object: "it", undoable: true }) }, run: () => new Promise(() => undefined) };
+    const askModel = scheduledModelRuns({
+      session: { dataFolder: folder, route: "ollama", model: "m", buildSystemPrompt: async () => "", tools: [lookup], askPerson: async () => "no", grants: fileGrantStore(join(folder, "grants.json")), timeZone: "UTC", now },
+      providerFor: () => looking,
+    });
+    const definition: ScheduleDefinition = { id: "s13", name: "Digest", timing: { kind: "daily", times: ["08:00"], weekdays: [1, 2, 3, 4, 5, 6, 7] }, zone: "UTC", check: { kind: "always" }, action: { kind: "ask_model", instruction: "x" }, monthlyLimitUsd: 1, setUpAt: "2026-11-12T12:00:00.000Z" };
+    const running = askModel({ schedule: definition, slot: "2026-11-13T08:00:00.000Z", finding: null, outsideContent: null, dueAt: null, signal: stopper.signal });
+    setTimeout(() => stopper.abort(), 20);
+    expect(await running).toEqual({ kind: "stopped" });
   });
 
   it("says a provider's failure without the chat's 'ask again' (finding 10)", async () => {

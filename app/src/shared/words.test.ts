@@ -1,7 +1,7 @@
 // What a slow local tier says (v1-step8.md › 3): its time said roughly, and "Slower still" for a tier above a slow one.
 import { describe, expect, it } from "vitest";
 import type { TierOffer } from "./protocol.ts";
-import { aboutAReply, tierSpeed } from "./words.ts";
+import { aboutAReply, tierCost, tierName, tierSpeed } from "./words.ts";
 
 const local = (model: string, slowReplySeconds: number | null): TierOffer => ({ model, name: model, offer: { kind: "local", fit: "balanced", downloadGb: 6.6, downloaded: true, slowReplySeconds } });
 
@@ -24,5 +24,18 @@ describe("a slow local tier's words", () => {
     const quick = [local("balanced", null), local("strong", 241)];
     expect(tierSpeed(quick[0]!, quick, "balanced")).toBeNull();
     expect(tierSpeed(quick[1]!, quick, "balanced")).toBe("Slow on this computer: about 4 minutes a reply");
+  });
+});
+
+describe("an AI from LM Studio, as the chooser and Settings say it (roadmap › Now and next 6)", () => {
+  const lmStudio = (loaded: boolean, slowReplySeconds: number | null): TierOffer => ({ model: "qwen/qwen3-8b", name: "Qwen3 8B", offer: { kind: "lm_studio", loaded, toolUse: true, slowReplySeconds } });
+  it("is named as LM Studio names it, with whether it's loaded under it", () => {
+    expect(tierName(lmStudio(true, null))).toBe("Qwen3 8B");
+    expect(tierCost(lmStudio(true, null))).toBe("Loaded in LM Studio");
+    expect(tierCost(lmStudio(false, null))).toBe("LM Studio loads it when you start");
+  });
+  it("is called slow only as measured", () => {
+    expect(tierSpeed(lmStudio(true, null), [lmStudio(true, null)], "")).toBeNull();
+    expect(tierSpeed(lmStudio(true, 42), [lmStudio(true, 42)], "")).toBe("Slow on this computer: about 40 seconds a reply");
   });
 });

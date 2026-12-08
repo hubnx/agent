@@ -23,6 +23,7 @@ import { personConversation, type SwitchedAi } from "./conversation.ts";
 import { systemPrompt } from "./prompt.ts";
 import { isQuietHour } from "./quiet-hours.ts";
 import { receiptFor } from "./receipt.ts";
+import { replyDraft } from "./reply-draft.ts";
 import { scheduleModelOf, writeSettings, type Settings } from "./settings.ts";
 
 /** The settings that change while hubnx Agent runs; the AI changes by a restart and a fresh start (v1-step2.md › How). */
@@ -121,11 +122,13 @@ async function wire(options: SurehandOptions, folders: Folders, sandbox: Sandbox
   if (sandbox.kind === "unavailable") options.onProblem(`Commands, skills and tool servers are off on this computer: ${sandbox.reason}.`);
   const chosen = options.provider ?? providerFor(settings.route, options.credential);
   // The free AI's speed on this computer, each call measured and kept, where the model sat asked after it
-  // (v1-step8.md › 3). Never in the turn's way: a measure that can't be kept is logged and dropped.
+  // (v1-step8.md › 3). Never in the turn's way: a measure that can't be kept is logged and dropped. LM Studio doesn't
+  // say where its model sits, so its replies are kept with no place: slow there only under 10 words a second.
+  const placeOf = settings.route === "ollama" ? ollamaPlace : settings.route === "lmstudio" ? async () => null : null;
   const inner =
-    settings.route === "ollama"
+    placeOf !== null
       ? withLocalSpeed(chosen, (model, seconds, tokensPerSecond) =>
-          ollamaPlace(model)
+          placeOf(model)
             .then((place) => noteLocalSpeed(dataFolder, model, { seconds, tokensPerSecond, place }))
             .catch((error: unknown) => console.error(`surehand_local_speed_unrecorded: ${error instanceof Error ? error.message : String(error)}`)),
         )
@@ -314,8 +317,12 @@ async function wire(options: SurehandOptions, folders: Folders, sandbox: Sandbox
   // Schedules run on their own model, the company's lowest-cost one unless the person chose (v1-step2.md › 2d).
   runsReady.resolve(scheduledModelRuns({ session: { ...(await base(askForSchedule)), model: scheduleModelOf(settings) }, providerFor: (limit) => capped(limit), providerName: inner.displayName }));
 
+  // The person's reply as it's written, to the channels that show it growing; a schedule's runs never stream.
+  const draft = replyDraft((text) => {
+    for (const channel of channels) channel.draft?.(text);
+  });
   const conversation = await personConversation({
-    open: async (number, askPerson, handover) => openSession({ ...(await base(askPerson)), sessionKey: `main-${number}`, provider: capped(), memory: "loaded", onCapReached: answerAtCap(askPerson), spendingNote, ...(handover ? { handover } : {}), ...(options.answerTimeoutMs ? { answerTimeoutMs: options.answerTimeoutMs } : {}) }),
+    open: async (number, askPerson, handover) => openSession({ ...(await base(askPerson)), sessionKey: `main-${number}`, provider: capped(), memory: "loaded", onText: draft.add, onTextWithdrawn: draft.withdraw, onCapReached: answerAtCap(askPerson), spendingNote, ...(handover ? { handover } : {}), ...(options.answerTimeoutMs ? { answerTimeoutMs: options.answerTimeoutMs } : {}) }),
     conversation: settings.conversation,
     saveConversation: async (number) => {
       settings = { ...settings, conversation: number };

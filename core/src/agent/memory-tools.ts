@@ -13,6 +13,9 @@ type MemoryChange =
   | { readonly action: "note"; readonly text: string };
 
 export const memoryToolName = "memory";
+const searchMemoryToolName = "search_memory";
+/** Every memory tool's name: a private chat has them from its first turn (session.ts adds them). */
+export const memoryToolNames: readonly string[] = [memoryToolName, searchMemoryToolName];
 
 export function memoryTools(options: { readonly dataFolder: string; readonly timeZone: string; readonly now?: () => Date }): SafeTool[] {
   const now = options.now ?? (() => new Date());
@@ -65,7 +68,7 @@ export function memoryTools(options: { readonly dataFolder: string; readonly tim
 
   const search: SafeTool = {
     spec: {
-      name: "search_memory",
+      name: searchMemoryToolName,
       description: "Search your notes and memory files for something said or decided before, by keywords. Use it when an answer depends on earlier days.",
       inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
     },

@@ -63,17 +63,36 @@ function reply(messages: readonly ChatMessage[]): object[] {
   return say("OK.");
 }
 
+/** The slow reply, word by word, about 150 ms apart (check-window.ts reads it back whole). */
+export const slowReply = "Every reply that took a step carries a receipt underneath: what was done, what it cost, and what you said yes to.";
+
+function streamSlowly(response: import("node:http").ServerResponse): void {
+  const words = slowReply.split(/(?<= )/);
+  const send = (chunk: object) => response.write(`data: ${JSON.stringify(chunk)}\n\n`);
+  let next = 0;
+  const timer = setInterval(() => {
+    if (next < words.length) return void send({ choices: [{ delta: { content: words[next++] }, finish_reason: null }] });
+    clearInterval(timer);
+    send({ choices: [{ delta: {}, finish_reason: "stop" }] });
+    send({ choices: [], usage: { prompt_tokens: 100, completion_tokens: 20 } });
+    response.end("data: [DONE]\n\n");
+  }, 150);
+  response.on("close", () => clearInterval(timer));
+}
+
 /**
  * Starts it; close it when the check ends. On LM Studio's port by default; `asOllama` puts it on Ollama's (11434),
  * where it also lists those models as downloaded (Ollama's `/api/tags`), and says every copy it made sits in a
  * graphics chip's memory or not (`/api/ps`), as `onGraphicsChip` is set at the time (v1-step8.md › 3).
  */
-export async function standInModel(options: { readonly asOllama?: readonly string[] } = {}): Promise<{ close(): void; readonly created: readonly unknown[]; onGraphicsChip: boolean; replyDelayMs: number }> {
+export async function standInModel(options: { readonly asOllama?: readonly string[] } = {}): Promise<{ close(): void; readonly created: readonly unknown[]; readonly loaded: readonly string[]; onGraphicsChip: boolean; replyDelayMs: number }> {
   // What Ollama was asked to create: the copy with hubnx Agent's context (core/src/models/ollama.ts).
   const created: unknown[] = [];
   // What Ollama has: those named, and any downloaded since (its pull, with progress, answered at once).
   const downloaded = [...(options.asOllama ?? [])];
   const state = { onGraphicsChip: true, replyDelayMs: 0 };
+  // What LM Studio was asked to load since it started (beside the scripted model, loaded from the start).
+  const lmStudioLoaded: string[] = [];
   const model = createServer((request, response) => {
     if (options.asOllama && request.url === "/api/ps") {
       const size = 6_000_000_000;
@@ -84,6 +103,37 @@ export async function standInModel(options: { readonly asOllama?: readonly strin
     if (options.asOllama && request.url === "/api/tags") {
       response.writeHead(200, { "content-type": "application/json" });
       response.end(JSON.stringify({ models: downloaded.map((name) => ({ name })) }));
+      return;
+    }
+    // On LM Studio's port it answers as LM Studio 0.4 does (core/src/models/lm-studio.ts, roadmap › Now and next 6): the
+    // scripted model loaded with room for hubnx Agent, so a run never needs a load; a second not loaded, which its load
+    // call loads; and an embedding model the chooser must leave out.
+    if (!options.asOllama && request.method === "GET" && request.url === "/api/v1/models") {
+      const llm = (key: string, name: string, loaded: boolean) => ({ type: "llm", publisher: "hubnx", key, display_name: name, max_context_length: 131_072, capabilities: { vision: false, trained_for_tool_use: true }, loaded_instances: loaded || lmStudioLoaded.includes(key) ? [{ id: key, config: { context_length: 32_768 } }] : [] });
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ models: [llm("scripted", "Scripted stand-in", true), llm("hubnx/scripted-second", "Second stand-in", false), { type: "embedding", publisher: "nomic-ai", key: "text-embedding-nomic-embed-text-v1.5", display_name: "Nomic Embed Text v1.5", max_context_length: 2_048, loaded_instances: [] }] }));
+      return;
+    }
+    if (!options.asOllama && request.method === "POST" && request.url === "/api/v1/models/load") {
+      let body = "";
+      request.on("data", (chunk) => (body += chunk));
+      request.on("end", () => {
+        const { model: loading, context_length: context } = JSON.parse(body) as { model: string; context_length: number };
+        // Only with room for hubnx Agent, as it asks: anything less would be the bug this guards.
+        if (context < 32_768) {
+          response.writeHead(400, { "content-type": "application/json" });
+          response.end(JSON.stringify({ error: `context_length ${context} is too small for the check` }));
+          return;
+        }
+        lmStudioLoaded.push(loading);
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({ type: "llm", instance_id: loading, load_time_seconds: 0.1, status: "loaded", load_config: { context_length: context } }));
+      });
+      return;
+    }
+    if (!options.asOllama && request.method === "GET" && request.url === "/v1/models") {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ object: "list", data: [{ id: "scripted", object: "model", owned_by: "hubnx" }, { id: "hubnx/scripted-second", object: "model", owned_by: "hubnx" }, { id: "text-embedding-nomic-embed-text-v1.5", object: "model", owned_by: "nomic-ai" }] }));
       return;
     }
     if (options.asOllama && request.url === "/api/pull") {
@@ -113,6 +163,8 @@ export async function standInModel(options: { readonly asOllama?: readonly strin
       const parsed = JSON.parse(body || "{}") as { messages?: ChatMessage[] };
       setTimeout(() => {
         response.writeHead(200, { "content-type": "text/event-stream" });
+        // "…slowly": a word at a time, as a real model streams, for the window's growing reply (check-window.ts).
+        if (/\bslowly\b/i.test(textOf(parsed.messages?.at(-1)))) return streamSlowly(response);
         response.end([...reply(parsed.messages ?? []).map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`), "data: [DONE]\n\n"].join(""));
       }, state.replyDelayMs);
     });
@@ -121,6 +173,8 @@ export async function standInModel(options: { readonly asOllama?: readonly strin
   return {
     close: () => void model.close(),
     created,
+    /** What LM Studio was asked to load, with hubnx Agent's context (core/src/models/lm-studio.ts). */
+    loaded: lmStudioLoaded,
     get onGraphicsChip() {
       return state.onGraphicsChip;
     },

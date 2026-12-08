@@ -15,49 +15,16 @@ import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { ElectronApplication, Page } from "playwright-core";
 import { standInBotApi } from "@surehand/core/testing/telegram";
-import { launchApp, local } from "./app-run.ts";
+import { launchApp, local, shootEverySize } from "./app-run.ts";
 import { standInModel } from "./stand-in-model.ts";
 
 const short = process.argv.includes("--short");
 const folder = path.join(local, short ? "screens-short" : "screens");
-const SIZES = short ? [{ name: "short", width: 360, height: 640 }] : [
-  { name: "smallest", width: 360, height: 640 },
-  { name: "tablet", width: 768, height: 900 },
-  { name: "laptop", width: 1280, height: 800 },
-  { name: "wide", width: 1920, height: 1080 },
-];
 
 const model = await standInModel();
 
-/** `afterResize`: put the part pictured back in view after each size (a resize moves where a sheet is scrolled). */
-async function shoot(running: ElectronApplication, page: Page, screen: string, afterResize?: () => Promise<void>): Promise<void> {
-  for (const theme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: theme });
-    await running.evaluate(({ nativeTheme }, chosen) => {
-      nativeTheme.themeSource = chosen;
-    }, theme);
-    for (const size of SIZES) {
-      await running.evaluate(({ BrowserWindow }, wanted) => {
-        BrowserWindow.getAllWindows()[0]?.setContentSize(wanted.width, wanted.height);
-      }, size);
-      // A Short's frame: the same layout drawn at three times the pixels, as a phone's screen draws it.
-      const sharp = short ? await page.context().newCDPSession(page) : null;
-      await sharp?.send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 3, mobile: false });
-      await page.waitForTimeout(300);
-      await afterResize?.();
-      // A Short shows a card whole: at a phone's height the conversation sits scrolled to its end, the card's head
-      // (what it will do) out of view. A screen with its own scroll keeps it.
-      if (short && !afterResize) await page.locator("#thread .card").last().evaluate((card) => card.scrollIntoView({ block: "start" }), undefined, { timeout: 500 }).catch(() => undefined);
-      const file = path.join(folder, `${screen}-${size.name}-${theme}.png`);
-      // Playwright's own screenshot keeps the window's pixels; Chrome's capture takes the three times drawn.
-      if (sharp) await writeFile(file, Buffer.from((await sharp.send("Page.captureScreenshot", { format: "png" })).data, "base64"));
-      else await page.screenshot({ path: file });
-      await sharp?.send("Emulation.clearDeviceMetricsOverride");
-      await sharp?.detach();
-    }
-  }
-  await running.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(760, 820));
-}
+const shoot = (running: ElectronApplication, page: Page, screen: string, afterResize?: () => Promise<void>) =>
+  shootEverySize(running, page, folder, screen, { afterResize, short });
 
 await rm(folder, { recursive: true, force: true });
 await mkdir(folder, { recursive: true });

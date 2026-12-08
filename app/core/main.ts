@@ -16,7 +16,7 @@ import { checkFolders } from "@surehand/core/tools";
 import { chatGptUsagePage, credentialNeeded, staysOnThisComputer } from "@surehand/core/models";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { downloadMinutes, firstLocalModel, isAppleSilicon, keyedChoices, knownWithoutGraphicsChip, localModelFor, localModelsFitting, ollamaModels, readLocalSpeeds, slowReplySeconds, strongerQuickHere, chatGPTPlanModels, openAIResponsesProvider, openRouterCatalog, planModel, priceOn, pullOllamaModel, reminderCostUsd, routeName, routePayer, startingTier, type ModelRoute, type PlanModel, type TokenPrices } from "@surehand/core/models";
+import { downloadMinutes, firstLocalModel, isAppleSilicon, keyedChoices, knownWithoutGraphicsChip, lmStudioModels, usableLmStudioModels, localModelFor, localModelsFitting, ollamaModels, readLocalSpeeds, slowReplySeconds, slowReplySecondsUnplaced, strongerQuickHere, chatGPTPlanModels, openAIResponsesProvider, openRouterCatalog, planModel, priceOn, pullOllamaModel, reminderCostUsd, routeName, routePayer, startingTier, type ModelRoute, type PlanModel, type TokenPrices } from "@surehand/core/models";
 import { calendarDate, calendarDayWords, clockTime, describeWhen, isDateOrder, useClockStyle, useComputerZone, useDateOrder } from "@surehand/core/schedules";
 import { copiesWords, credentialFrom, currentSystemZone, defaultDataFolder, notePulledModel, defaultSettings, deleteCopies, findCopies, isQuietHour, isQuietHours, type LiveSettings, readSettings, type RunningSurehand, scheduleModelOf, secretNames, type Settings, signInToChatGPT, startSurehand, type Status, writeSettings } from "@surehand/core/running";
 import type { SecretStore } from "@surehand/core/safety";
@@ -75,6 +75,7 @@ function problem(text: string): void {
 }
 
 function forward(event: WindowEvent): void {
+  if (event.type === "draft") return toWindow(event);
   toWindow({ type: "entry", entry: event.entry });
   // The main process lists a waiting card in the menu bar, and notifies about it while the window is closed.
   const entry = event.entry;
@@ -725,7 +726,16 @@ async function offersFor(route: ModelRoute): Promise<readonly TierOffer[]> {
     const computer = localComputer(saved);
     return fitting.map((each) => ({ model: each.model, name: each.name, offer: { kind: "local", fit: each.fit, downloadGb: each.downloadGb, downloaded: isDownloaded(downloaded ?? [], each.model), slowReplySeconds: slowReplySeconds(each, fitting, speeds, computer) } }));
   }
+  if (route === "lmstudio") return (await lmStudioOffers(await readLocalSpeeds(dataFolder)))?.offers ?? [];
   return keyedOffers().find((offer) => offer.route === route)?.tiers ?? [];
+}
+
+/** What LM Studio offers when its server runs here (roadmap › Now and next 6), each slow only as measured; null when it isn't. */
+async function lmStudioOffers(speeds: Awaited<ReturnType<typeof readLocalSpeeds>>): Promise<{ readonly offers: readonly TierOffer[]; readonly withoutTools: number } | null> {
+  const models = await lmStudioModels();
+  if (models === null) return null;
+  const { usable, withoutTools } = usableLmStudioModels(models);
+  return { offers: usable.map((each) => ({ model: each.model, name: each.name, offer: { kind: "lm_studio", loaded: each.loadedContext !== null, toolUse: each.toolUse === true ? true : null, slowReplySeconds: slowReplySecondsUnplaced(speeds, each.model) } })), withoutTools };
 }
 
 /** What the local AI's speed is judged against (v1-step8.md › 3): the model in use, and what this computer is. */
@@ -826,6 +836,7 @@ async function sendMeter(): Promise<void> {
 /** What "Choose your AI" offers on this computer: the keyed AIs, the local model for its memory, setups to bring over. */
 async function aiChoices(): Promise<AiChoices> {
   const [models, speeds, saved] = await Promise.all([ollamaModels(), readLocalSpeeds(dataFolder), readSettings(dataFolder)]);
+  const lmStudio = await lmStudioOffers(speeds);
   const local = firstLocalModel(totalmem());
   const stronger = localModelFor(totalmem());
   const fitting = localModelsFitting(totalmem());
@@ -845,7 +856,7 @@ async function aiChoices(): Promise<AiChoices> {
   return {
     keyed: keyedOffers(),
     current: saved?.route ?? null,
-    local: { running: models !== null, memoryGb: Math.round(totalmem() / 1024 ** 3), model: local.model, name: local.name, fit: local.fit, downloadGb: local.downloadGb, minutes: downloadMinutes(local.downloadGb), downloaded: isDownloaded(models ?? [], local.model), slowHere, stronger: !strongerOffered ? null : { model: stronger.model, name: stronger.name, downloadGb: stronger.downloadGb, minutes: downloadMinutes(stronger.downloadGb), downloaded: isDownloaded(models ?? [], stronger.model) } },
+    local: { running: models !== null, memoryGb: Math.round(totalmem() / 1024 ** 3), model: local.model, name: local.name, fit: local.fit, downloadGb: local.downloadGb, minutes: downloadMinutes(local.downloadGb), downloaded: isDownloaded(models ?? [], local.model), slowHere, stronger: !strongerOffered ? null : { model: stronger.model, name: stronger.name, downloadGb: stronger.downloadGb, minutes: downloadMinutes(stronger.downloadGb), downloaded: isDownloaded(models ?? [], stronger.model) }, lmStudio },
     found: { openclaw: found(() => importSources.openclaw.find(process.env, homedir(), checkFolderFor("openclaw"))), hermes: found(() => importSources.hermes.find(process.env, homedir(), checkFolderFor("hermes"))) },
   };
 }
@@ -890,6 +901,12 @@ async function chooseAiNow(choice: AiChoice): Promise<void> {
     await secrets.set(secretNames.modelKey(offered.route), key);
     route = offered.route;
     model = choice.model;
+  } else if (choice.runner === "lmstudio") {
+    // Only one it offers now: LM Studio may have dropped it since the chooser opened.
+    const offers = (await lmStudioOffers(await readLocalSpeeds(dataFolder)))?.offers ?? [];
+    if (!offers.some((each) => each.model === choice.model)) throw new Error(said.firstRun.notInLmStudio);
+    route = "lmstudio";
+    model = choice.model;
   } else {
     const models = (await ollamaModels()) ?? [];
     if (!models.some((name) => name === choice.model || name === `${choice.model}:latest`)) throw new Error(said.firstRun.notDownloaded);
@@ -931,6 +948,7 @@ async function importedModelProblem(route: ModelRoute, model: string): Promise<s
     const models = (await ollamaModels()) ?? [];
     return models.some((name) => name === model || name === `${model}:latest`) ? null : said.imports.modelNotHere(model, routeName(route));
   }
+  if (route === "lmstudio") return (await lmStudioModels())?.some((each) => each.model === model) ? null : said.imports.modelNotHere(model, routeName(route));
   const offered = keyedChoices.find((each) => each.route === route);
   const known = offered?.tiers.some((tier) => tier.model === model) || (await offeredBy(route, model, []));
   return known ? null : said.imports.modelNotHere(model, routeName(route));

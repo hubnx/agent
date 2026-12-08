@@ -36,8 +36,9 @@ const windows: Partial<Record<ModelRoute, Readonly<Record<string, number>>>> = {
 };
 
 export function contextWindowOf(route: ModelRoute, model: string): { readonly tokens: number; readonly known: boolean } {
-  // Ollama runs at the context hubnx Agent sets (ollama.ts), not the model's own: compaction must fit that (models 5).
-  if (route === "ollama") return { tokens: contextTokensFor(model), known: true };
+  // Ollama and LM Studio run at the context hubnx Agent sets (ollama.ts, lm-studio.ts), not the model's own: compaction
+  // must fit that (models 5).
+  if (route === "ollama" || route === "lmstudio") return { tokens: contextTokensFor(model), known: true };
   const list = windows[route];
   const tokens = list && Object.hasOwn(list, model) ? list[model] : undefined;
   return tokens === undefined ? { tokens: defaultWindow, known: false } : { tokens, known: true };

@@ -6,6 +6,7 @@ import { anthropicProvider } from "./anthropic.ts";
 import { openAICompatibleProvider } from "./openai-compatible.ts";
 import { openAICompatiblePresets, type OpenAICompatiblePresetName } from "./openai-compatible-presets.ts";
 import { openAIResponsesProvider } from "./openai-responses.ts";
+import { withLmStudioContext } from "./lm-studio.ts";
 import { withOllamaContext } from "./ollama.ts";
 import type { ModelProvider } from "./types.ts";
 
@@ -71,6 +72,8 @@ export function providerFor(route: ModelRoute, credential: RouteCredential): Mod
     }
     case "ollama":
       return withOllamaContext(openAICompatibleProvider(openAICompatiblePresets.ollama));
+    case "lmstudio":
+      return withLmStudioContext(openAICompatibleProvider(openAICompatiblePresets.lmstudio));
     default:
       return openAICompatibleProvider({ ...openAICompatiblePresets[route], ...(apiKey ? { apiKey } : {}) });
   }

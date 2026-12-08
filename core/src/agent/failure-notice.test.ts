@@ -33,6 +33,11 @@ describe("failureNotice", () => {
     expect(failureNotice({ ended: "failed", text: "", error }, [], "Anthropic")).toBe("This call could cost up to $0.0080, which would go over your monthly cap of $5.00 ($4.99 spent). Raise the cap to carry on.");
   });
 
+  it("says what to change in the AI's own app as it was said: LM Studio's room for hubnx Agent (roadmap › Now and next 6)", () => {
+    const error = new ModelError({ kind: "needs_setup", provider: "LM Studio", message: "LM Studio has Qwen3 8B loaded with room for 4,096 tokens, and hubnx Agent needs 32,768." });
+    expect(failureNotice({ ended: "failed", text: "", error }, [], "LM Studio")).toBe("LM Studio has Qwen3 8B loaded with room for 4,096 tokens, and hubnx Agent needs 32,768.");
+  });
+
   it("is honest about a turn that hit its limit of steps", () => {
     expect(failureNotice({ ended: "round_cap", text: "" }, [], "Anthropic")).toContain("Some actions may have happened");
   });

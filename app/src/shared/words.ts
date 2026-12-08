@@ -31,6 +31,7 @@ export function tierCost(choice: TierOffer): string {
   const { offer } = choice;
   if (offer.kind === "plan") return words.firstRun.planCost;
   if (offer.kind === "local") return offer.downloaded ? words.firstRun.onThisComputer : words.firstRun.toDownload(offer.downloadGb);
+  if (offer.kind === "lm_studio") return offer.loaded ? words.firstRun.loadedInLmStudio : words.firstRun.loadsInLmStudio;
   return words.firstRun.reminderCost(aboutCost(offer.reminderUsd));
 }
 
@@ -51,7 +52,7 @@ export function aboutAReply(seconds: number): string {
  * nothing measured says. Tiers come lightest first.
  */
 export function tierSpeed(choice: TierOffer, tiers: readonly TierOffer[], inUse: string): string | null {
-  const seconds = choice.offer.kind === "local" ? choice.offer.slowReplySeconds : null;
+  const seconds = choice.offer.kind === "local" || choice.offer.kind === "lm_studio" ? choice.offer.slowReplySeconds : null;
   if (seconds === null) return null;
   const used = tiers.find((each) => each.model === inUse);
   const aboveSlowInUse = used !== undefined && used.offer.kind === "local" && used.offer.slowReplySeconds !== null && tiers.indexOf(choice) > tiers.indexOf(used);
@@ -557,6 +558,7 @@ export const words = {
     scheduleModel: "For schedules and background work",
     modelHelp: "Changing it keeps the conversation. Estimates; your receipts show the real cost.",
     localModelHelp: "Changing it keeps the conversation. One not on this computer yet downloads first, while hubnx Agent works on.",
+    lmStudioModelHelp: "Changing it keeps the conversation. These are the AIs in LM Studio that can use tools.",
     useModels: "Use these",
     unreadable: (why: string) => `hubnx Agent's settings couldn't be read just now (${why}). You can still change the AI.`,
     spending: "Spending",
@@ -662,6 +664,18 @@ export const words = {
     inUse: "In use now",
     rulesHold: "hubnx Agent's asking rules don't depend on the AI: it asks first whichever you choose.",
     needsOllama: "hubnx Agent runs AIs on this computer with Ollama, a free app.",
+    // LM Studio, found running (roadmap › Now and next 6): an AI the person already has, nothing to download.
+    lmStudioTitle: "LM Studio",
+    lmStudioLine: "Use an AI you already have in LM Studio. Nothing to download.",
+    lmStudioWhich: "Which AI",
+    lmStudioTools: "Pick one LM Studio marks with a hammer: hubnx Agent needs an AI that can use tools to do things for you.",
+    startWithLmStudio: "Start with LM Studio",
+    loadedInLmStudio: "Loaded in LM Studio",
+    loadsInLmStudio: "LM Studio loads it when you start",
+    lmStudioEmpty: "LM Studio is open, but has no AI yet. Download one there, then check again.",
+    lmStudioNoTools: "LM Studio is open, but none of its AIs can use tools, which hubnx Agent needs to do things for you. Download one marked with a hammer there, then check again.",
+    notInLmStudio: "LM Studio doesn't have that AI any more. Check again, then pick another.",
+    ollamaTitle: "Ollama",
     getOllama: "Get Ollama",
     checkAgain: "Check again",
     fits: {

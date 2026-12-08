@@ -148,6 +148,16 @@ export function slowReplySeconds(tier: LocalModel, tiers: readonly LocalModel[],
 }
 
 /**
+ * About how long a reply from an AI whose runner doesn't say where it sits takes here (LM Studio's), when it's slow:
+ * from its own replies only, slow at 20 seconds or more under 10 words a second (roadmap › Now and next 6). Null when
+ * it isn't slow, or hasn't run here: nothing is said from another AI's speed.
+ */
+export function slowReplySecondsUnplaced(speeds: LocalSpeeds, model: string): number | null {
+  const own = measured(speeds, model, false);
+  return own && isSlow(own) ? own.replySeconds : null;
+}
+
+/**
  * The stronger AI is offered unasked only where it will answer quickly too (speed 1): on an Apple chip, whose memory
  * the graphics chip shares, so a model that fits the memory fits the chip; the one in use wholly there, over three
  * replies or more; and its words a second, scaled down by the stronger one's size, still 10 or more.

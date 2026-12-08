@@ -89,7 +89,7 @@ const edits = () => telegram.calls.filter((call) => call.method === "editMessage
 /** The window's latest copy of its last card. */
 const windowCard = (events: readonly WindowEvent[]) => shown(events).filter((entry): entry is Extract<ThreadEntry, { kind: "card" }> => entry.kind === "card").at(-1);
 const waterEveryHour = call("c1", "set_schedule", { name: "Water", timing: { kind: "every", minutes: 60 }, action: { kind: "tell", text: "Water the plants" } });
-const shown = (events: readonly WindowEvent[]) => events.map((event) => event.entry);
+const shown = (events: readonly WindowEvent[]) => events.flatMap((event) => (event.type === "entry" ? [event.entry] : []));
 const said = (entries: readonly ThreadEntry[]) => entries.flatMap((entry) => (entry.kind === "message" ? [`${entry.by}${entry.via ? ` on ${entry.via}` : ""}: ${entry.text}`] : []));
 
 const until = async (condition: () => boolean, ms = 10_000) => {
@@ -327,6 +327,28 @@ describe.runIf(process.platform === "darwin")("hubnx Agent, running", () => {
     const looked = shown(events).find((entry) => entry.kind === "message" && entry.text === "Your folder is empty.");
     expect(looked).toBeDefined();
     expect(looked && "receipt" in looked).toBe(false);
+  }, 60_000);
+
+  it("shows the window the reply as it's written, then the finished reply in its place, never kept (0.1.1)", async () => {
+    const slow: ModelProvider = {
+      displayName: "Scripted",
+      async *stream() {
+        yield { type: "text", delta: "The price is $129." };
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        yield { type: "text", delta: " Nothing changed." };
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        yield { type: "done", stopReason: "finished", usage };
+      },
+    };
+    const { events, window } = await started(slow, { window: true });
+    await window!.say("What's the kettle's price?");
+    const drafts = events.flatMap((event) => (event.type === "draft" ? [event.text] : []));
+    expect(drafts).toEqual(["The price is $129.", "The price is $129. Nothing changed.", null]);
+    // The draft ends before the finished reply comes, so the reply is never shown twice.
+    const lastDraft = events.findLastIndex((event) => event.type === "draft");
+    const reply = events.findIndex((event) => event.type === "entry" && event.entry.kind === "message" && event.entry.by === "surehand");
+    expect(lastDraft).toBeLessThan(reply);
+    expect(said(shown(events))).toEqual(["person: What's the kettle's price?", "surehand: The price is $129. Nothing changed."]);
   }, 60_000);
 
   it("Stop (the menu bar's and the window's) ends the work under way, withdrawing its card, and says when nothing was running", async () => {

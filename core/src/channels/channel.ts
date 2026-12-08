@@ -106,6 +106,11 @@ export type Channel = {
   lateBy(sentAt: Date): number | null;
   /** Only a channel that shows the whole conversation has this. */
   show?(said: SaidElsewhere): Promise<void>;
+  /**
+   * The person's reply as it's being written, whole so far; null once it's over (said as a message, or withdrawn).
+   * Only a channel that shows a reply growing has this (the window); nothing of it is kept.
+   */
+  draft?(text: string | null): void;
   /** Marks where a fresh start began, for a channel that shows the whole conversation (the window's divider). */
   startedFresh?(at: string, switched?: { readonly ai: string; readonly handedOver: boolean }): Promise<void>;
 };

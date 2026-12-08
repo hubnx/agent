@@ -11,7 +11,8 @@ export { modelPrices, priceOn, searchPrices, type ModelPrice, type TokenPrices }
 export { contextWindowOf } from "./context-windows.ts";
 export { contextTokensFor, downloadMinutes, firstLocalModel, isAppleSilicon, keyedChoices, localModelFor, localModelsFitting, lowestCostModel, planModel, startingTier, type KeyedChoice, type LocalModel, type ModelTier, type TierChoice } from "./choices.ts";
 export { contextModelName, ollamaModels, ollamaPlace, pullOllamaModel, ollamaModelSizes, deleteOllamaModel, withOllamaContext } from "./ollama.ts";
-export { knownWithoutGraphicsChip, noteLocalSpeed, readLocalSpeeds, slowReplySeconds, strongerQuickHere, withLocalSpeed, type LocalSpeeds, type Place, type SpeedSample } from "./local-speed.ts";
+export { lmStudioModels, usableLmStudioModels, withLmStudioContext, type LmStudioModel } from "./lm-studio.ts";
+export { knownWithoutGraphicsChip, noteLocalSpeed, readLocalSpeeds, slowReplySeconds, slowReplySecondsUnplaced, strongerQuickHere, withLocalSpeed, type LocalSpeeds, type Place, type SpeedSample } from "./local-speed.ts";
 export { openRouterCatalog, type CatalogModel } from "./openrouter.ts";
 export { chatGPTPlanModels, type PlanModel } from "./chatgpt-models.ts";
 export type { WebSource } from "./types.ts";

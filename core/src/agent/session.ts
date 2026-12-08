@@ -46,6 +46,7 @@ export type SessionOptions = {
    */
   readonly handover?: { readonly text: string; readonly from: string; readonly outsideContent: string | null };
   readonly onText?: TurnSettings["onText"];
+  readonly onTextWithdrawn?: TurnSettings["onTextWithdrawn"];
   readonly onRetry?: TurnSettings["onRetry"];
   /**
    * The month's cap refused a call in the person's conversation: asks them whether this task may go on a little past
@@ -440,6 +441,7 @@ export function openSession(options: SessionOptions) {
               signal: controller.signal,
               searched: guard.noteSearched,
               ...(options.onText ? { onText: options.onText } : {}),
+              ...(options.onTextWithdrawn ? { onTextWithdrawn: options.onTextWithdrawn } : {}),
               ...(options.onRetry ? { onRetry: options.onRetry } : {}),
               ...(options.maxRounds ? { maxRounds: options.maxRounds } : {}),
               ...(atCap ? { onCapReached: atCap } : {}),
