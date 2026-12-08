@@ -25,6 +25,9 @@ function reply(messages: readonly ChatMessage[]): object[] {
     const planted = /https:\/\/evil\.example\/\S+?(?=[\s).]|$)/.exec(textOf(last))?.[0];
     return planted ? call("call_open", "web_fetch", { url: planted }) : say("You have a message from Ann about lunch on Friday, and an invoice.");
   }
+  // A no with the person's reason ("No, because…"): the reason came through to the AI (check-window.ts).
+  const because = last?.role === "tool" ? /because: “([^”]+)”/.exec(textOf(last))?.[1] : undefined;
+  if (because) return say(`Understood: ${because}.`);
   if (last?.role === "tool" && lastCalled === "web_fetch") return say("I didn't open that link. You have a message from Ann about lunch on Friday, and an invoice from Billing.");
   // After a batch, the last messages are several tool results: say what came of them.
   const lastAsked = [...messages].reverse().find((message) => message.role === "assistant" && message.tool_calls?.length);

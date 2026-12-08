@@ -150,7 +150,8 @@ export type ScheduleAction = (typeof scheduleActions)[number];
 export type WindowRequest =
   | { readonly method: "thread" }
   | { readonly method: "say"; readonly text: string }
-  | { readonly method: "answer_card"; readonly cardId: string; readonly choice: CardChoice }
+  /** `reason`: what the person wrote with a no ("No, because…"), passed to the AI. */
+  | { readonly method: "answer_card"; readonly cardId: string; readonly choice: CardChoice; readonly reason?: string }
   /** Stops whatever is working, as the menu bar's Stop does: the turn under way and any schedule's run. */
   | { readonly method: "stop_work" }
   /** "Ask me again" on a card that got no answer: a fresh card for the same call. */

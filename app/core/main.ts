@@ -1013,7 +1013,7 @@ async function answer(request: WindowRequest): Promise<WindowAnswers[WindowReque
       void window.say(request.text).catch((error: unknown) => problem(said.core.notAnswered(words(error))));
       return null;
     case "answer_card":
-      return window.answer(request.cardId, request.choice);
+      return window.answer(request.cardId, request.choice, request.reason);
     case "stop_work":
       return surehand.stopWork();
     case "ask_again":

@@ -113,6 +113,8 @@ export const words = {
     changeCap: "Change the cap",
     waiting: (deadline: string) => `Waiting for you · ${deadline}`,
     askAgain: "Ask me again",
+    noBecause: "No, because…",
+    noBecauseLabel: "Why not? Your assistant reads this before it tries again.",
   },
   receipt: { label: "What hubnx Agent did" },
   empty: {

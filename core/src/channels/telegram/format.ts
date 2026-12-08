@@ -3,6 +3,7 @@
 // most 4,096 characters on paragraph breaks, never inside a tag. Telegram refusing the HTML is answered by the plain
 // text (channel.ts).
 
+import { valueSpans } from "../card-values.ts";
 import { replyBlocks, type Span } from "../markdown.ts";
 
 export const longestMessage = 4_096;
@@ -97,4 +98,9 @@ export function splitReply(markdown: string): { readonly html: string; readonly 
 /** Plain text for a card or a notice: escaped, nothing formatted. */
 export function plainHtml(text: string): string {
   return escape(text);
+}
+
+/** A card's line with its values in bold (channels/card-values.ts), everything escaped. */
+export function valuesHtml(text: string): string {
+  return valueSpans(text).map((span) => (span.value ? `<b>${escape(span.text)}</b>` : escape(span.text))).join("");
 }

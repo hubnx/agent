@@ -15,8 +15,11 @@ export type WindowEvent = { readonly type: "entry"; readonly entry: ThreadEntry 
 
 /** A card's buttons, as the window sends the person's choice. */
 export type CardChoice = PersonAnswer;
+/** What a waiting card offers beyond a yes and a no, kept to check the window's answer against. */
+type Offers = { readonly offerAlways: string | null; readonly editable?: boolean; readonly offerDraft?: boolean; readonly offerReason?: boolean; readonly batch?: readonly string[] };
+
 /** A choice the window sent, checked: a known answer, offered by this card, never a malformed one taken as anything. */
-function choiceOffered(choice: unknown, card: { readonly offerAlways: string | null; readonly editable?: boolean; readonly offerDraft?: boolean; readonly batch?: readonly string[] }): choice is CardChoice {
+function choiceOffered(choice: unknown, card: Offers): choice is CardChoice {
   if (choice === "yes_once" || choice === "no") return true;
   // A batch's ticked items: some of its own, at least one, never another card's.
   const picked = choice as { kind?: unknown; callIds?: unknown } | null;
@@ -25,6 +28,17 @@ function choiceOffered(choice: unknown, card: { readonly offerAlways: string | n
   if (choice === "draft") return card.offerDraft === true;
   const edited = choice as { kind?: unknown; content?: unknown } | null;
   return card.editable === true && typeof edited === "object" && edited !== null && edited.kind === "yes_edited" && typeof edited.content === "string" && edited.content.trim() !== "" && edited.content.length <= 100_000;
+}
+
+/** The longest reason kept with a no: a sentence or two, never a pasted page. */
+const longestReason = 300;
+
+/** A reason the window sent, as kept: one line, trimmed, at most `longestReason` characters; null when there's none. */
+function reasonGiven(reason: unknown): string | null {
+  if (typeof reason !== "string") return null;
+  const line = Array.from(reason.replace(/\s+/g, " ").trim());
+  if (line.length === 0) return null;
+  return line.length > longestReason ? `${line.slice(0, longestReason - 1).join("")}…` : line.join("");
 }
 
 export type AppChannelOptions = {
@@ -41,12 +55,14 @@ export function appChannel(options: AppChannelOptions) {
   const now = options.now ?? (() => new Date());
   const thread = threadFile(options.dataFolder);
   // `shownElsewhere`: other channels show it too, so an answer here says "answered in the app".
-  const waiting = new Map<string, { readonly offers: { readonly offerAlways: string | null; readonly editable?: boolean; readonly offerDraft?: boolean; readonly batch?: readonly string[] }; readonly shownElsewhere: boolean; end(how: CardOutcome, answeredOn: string | null, answer?: PersonAnswer): void }>();
+  const waiting = new Map<string, { readonly callId: string; readonly offers: Offers; readonly shownElsewhere: boolean; end(how: CardOutcome, answeredOn: string | null, answer?: PersonAnswer): void }>();
   // Each waiting card by its ask's id, for an answer given on another channel (telegram 2); gone when it ends (telegram 11).
   const byAsk = new Map<string, string>();
   // Cards whose outcome is still to come, by their tool call, for `settleCard`: one answered yes (it ran or failed)
   // or one withdrawn (a stop, or its deadline: "no answer by …").
   const settling = new Map<string, { readonly entry: Extract<ThreadEntry, { kind: "card" }>; readonly running: boolean }>();
+  // A no's reason, by the card's tool call, until the guard takes it (`noReason`).
+  const reasons = new Map<string, string>();
   let stopping = false;
   const newId = () => randomBytes(9).toString("base64url");
 
@@ -78,6 +94,9 @@ export function appChannel(options: AppChannelOptions) {
 
   async function askPerson(card: AskedCard, signal: AbortSignal, asking?: Asking): Promise<PersonAnswer> {
     if (stopping) throw new Error("hubnx Agent is closing, so nobody can be asked");
+    // A reason belongs to the card it was written on: one left from an earlier card for this call (never taken) must not
+    // go with this card's no (the cards review, 4).
+    reasons.delete(card.callId);
     const { tool: _tool, ...view } = card;
     const asked: Extract<ThreadEntry, { kind: "card" }> = { kind: "card", id: newId(), at: now().toISOString(), card: view, ended: null };
     return new Promise<PersonAnswer>((resolve) => {
@@ -93,7 +112,7 @@ export function appChannel(options: AppChannelOptions) {
       };
       const withdraw = () => end(stopping ? { kind: "closed" } : { kind: "withdrawn" }, null);
       // Waiting before it's shown, so a tap that comes straight back finds it.
-      waiting.set(asked.id, { offers: { offerAlways: card.offerAlways, ...(card.editable ? { editable: true } : {}), ...(card.offerDraft ? { offerDraft: true } : {}), ...(card.batch ? { batch: card.batch.map((item) => item.callId) } : {}) }, shownElsewhere: (asking?.alsoAskedOn.length ?? 0) > 0, end });
+      waiting.set(asked.id, { callId: card.callId, offers: { offerAlways: card.offerAlways, ...(card.editable ? { editable: true } : {}), ...(card.offerDraft ? { offerDraft: true } : {}), ...(card.offerReason ? { offerReason: true } : {}), ...(card.batch ? { batch: card.batch.map((item) => item.callId) } : {}) }, shownElsewhere: (asking?.alsoAskedOn.length ?? 0) > 0, end });
       if (asking) byAsk.set(asking.askId, asked.id);
       signal.addEventListener("abort", withdraw, { once: true });
       void add(asked).then(() => {
@@ -146,13 +165,24 @@ export function appChannel(options: AppChannelOptions) {
       const outcome = await options.onMessage({ content: [{ type: "text", text: trimmed }], sentAt: now(), edited: false, outsideContent: null });
       if (outcome === "kept_for_restart") await tell("hubnx Agent was closing, so this wasn't answered: send it again once hubnx Agent is running.");
     },
-    /** The person pressed one of a card's buttons: false when the card had already ended (or that choice wasn't offered). */
-    answer(cardId: string, choice: CardChoice): boolean {
+    /**
+     * The person pressed one of a card's buttons: false when the card had already ended (or that choice wasn't offered).
+     * `reason`: what they wrote with a no ("No, because…"), kept for the guard; ignored with any other answer.
+     */
+    answer(cardId: string, choice: CardChoice, reason?: unknown): boolean {
       const card = waiting.get(cardId);
       // Checked here, at the edge: what the window sends is data, and an unknown answer must never count as a no.
       if (!card || !choiceOffered(choice, card.offers)) return false;
+      // Only where the card offered one: a window that sends a reason with another card's no is ignored.
+      const because = choice === "no" && card.offers.offerReason === true ? reasonGiven(reason) : null;
+      if (because !== null) reasons.set(card.callId, because);
       card.end(choice === "no" ? { kind: "said_no" } : { kind: "running", always: choice === "yes_always" }, card.shownElsewhere ? appChannelName : null, choice);
       return true;
+    },
+    noReason(callId: string): string | null {
+      const because = reasons.get(callId) ?? null;
+      reasons.delete(callId);
+      return because;
     },
     /** The thread's latest entries, for a window that just opened. */
     thread: () => thread.latest({ waiting: (id) => waiting.has(id), settling: (id) => [...settling.values()].some((card) => card.entry.id === id) }),

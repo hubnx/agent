@@ -11,6 +11,7 @@ import https from "node:https";
 import { BlockList, isIP } from "node:net";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import { pipeline, PassThrough, type Readable } from "node:stream";
+import { quotedWords } from "../safety/quoted-words.ts";
 
 export type FetchedPage = { readonly url: string; readonly status: number; readonly contentType: string; readonly text: string };
 
@@ -225,7 +226,7 @@ export function linkWords(url: string): string {
       // Not valid percent-encoding: shown as it is.
     }
     const characters = Array.from(shown);
-    return `Goes to ${site} · sends “${characters.length > 60 ? `${characters.slice(0, 59).join("")}…` : shown}”`;
+    return `Goes to ${site} · sends ${quotedWords(characters.length > 60 ? `${characters.slice(0, 59).join("")}…` : shown)}`;
   } catch {
     return `Goes to ${Array.from(url).slice(0, 60).join("")}`;
   }

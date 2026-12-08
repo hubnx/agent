@@ -92,6 +92,12 @@ export type Channel = {
   askPerson(card: AskedCard, signal: AbortSignal, asking?: Asking): Promise<PersonAnswer>;
   /** False when a card can't be asked here now (Telegram not paired yet), so it isn't counted as shown here. */
   canAsk?(): boolean;
+  /**
+   * The reason the person gave here with their no to the card asked for `callId` ("No, because…"), handed over once,
+   * then forgotten; null when they gave none. Their own words, passed to the AI so its next try is right. A reason
+   * never outlives its card: asking a new card for the same `callId` drops one still held.
+   */
+  noReason?(callId: string): string | null;
   /** The card asked for `callId` settles with what came of it, once known (it ran, failed, or no answer came). */
   settleCard?(callId: string, outcome: CardOutcome): void;
   /**

@@ -10,6 +10,7 @@ import { mkdir } from "node:fs/promises";
 import { platform } from "node:os";
 import { join } from "node:path";
 import type { SafeTool } from "../agent/guard.ts";
+import { quotedWords } from "../safety/quoted-words.ts";
 import { pathInToolsNow, type Folders } from "./folders.ts";
 import { runSandboxed, type Sandbox } from "./sandbox.ts";
 import { existsSync } from "node:fs";
@@ -41,7 +42,7 @@ export function skillTools(folders: Folders, sandbox: Sandbox): SafeTool[] {
         return {
           summary: `Install the skill “${source.name}”`,
           object: `the skill “${source.name}”`,
-          facts: [source.description, ...(scripts.length > 0 ? [`With ${scripts.length} other file${scripts.length === 1 ? "" : "s"}, which run only in the sandbox`] : []), ...(platform() === "win32" ? windowsSkillFacts(source, { pythonFound: pythonOnWindowsPath(sandbox.kind === "ready" ? sandbox.readOnly.join(";") : "", existsSync) }) : [])],
+          facts: [quotedWords(source.description), ...(scripts.length > 0 ? [`With ${scripts.length} other file${scripts.length === 1 ? "" : "s"}, which run only in the sandbox`] : []), ...(platform() === "win32" ? windowsSkillFacts(source, { pythonFound: pythonOnWindowsPath(sandbox.kind === "ready" ? sandbox.readOnly.join(";") : "", existsSync) }) : [])],
           content: source.text,
           undoable: true,
         };

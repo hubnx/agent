@@ -45,6 +45,8 @@ export type SessionOptions = {
    * from it, as a compacted one starts from its summary, labeled as that AI's (docs/decisions/v1-step2.md › How).
    */
   readonly handover?: { readonly text: string; readonly from: string; readonly outsideContent: string | null };
+  /** The reason the person gave with a no to a card, once (the channels' `noReason`). */
+  readonly noReason?: (callId: string) => string | null;
   readonly onText?: TurnSettings["onText"];
   readonly onTextWithdrawn?: TurnSettings["onTextWithdrawn"];
   readonly onRetry?: TurnSettings["onRetry"];
@@ -307,6 +309,7 @@ export function openSession(options: SessionOptions) {
       record,
       ...(options.answerTimeoutMs ? { answerTimeoutMs: options.answerTimeoutMs } : {}),
       ...(options.spendingNote ? { spendingNote: options.spendingNote } : {}),
+      ...(options.noReason ? { noReason: options.noReason } : {}),
       now,
     });
   }

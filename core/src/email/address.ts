@@ -1,12 +1,15 @@
 // What an email address is, as one rule (no imports, so the guard can use it without the mail libraries): checking a
 // recipient and finding addresses in the person's words and mail use the same one (step 5's review, S4).
 
+/** What an address can't hold, as the inside of a negated character class: space, @, brackets, commas, semicolons, colons and straight quotes. */
+export const notInAddress = String.raw`\s@<>(),;:"`;
+
 /**
  * What an address may hold, as loosely as mail servers allow (any script, apostrophes): one rule for checking a
  * recipient and for finding addresses in mail, so an address a send accepts is always one an email is known to have
  * shown (step 5's review, S4).
  */
-const addressPart = String.raw`[^\s@<>(),;:"]`;
+const addressPart = `[^${notInAddress}]`;
 
 /** An address as one mailbox, or what's wrong with it. */
 export function addressProblem(address: string): string | null {

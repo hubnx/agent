@@ -177,7 +177,7 @@ function entryView(entry: ThreadEntry): HTMLElement {
   }
   if (entry.kind === "card") {
     return cardView(entry, {
-      answer: (choice) => void surehand.request({ method: "answer_card", cardId: entry.id, choice }),
+      answer: (choice, reason) => void surehand.request({ method: "answer_card", cardId: entry.id, choice, ...(reason ? { reason } : {}) }),
       askAgain: () => void surehand.request({ method: "ask_again", callId: entry.card.callId }),
       openSetting: (setting) => void settings.open(setting),
     });

@@ -1895,6 +1895,36 @@ input[type="radio"] {
   gap: 8px;
 }
 
+/* "No, because…": the reason on one line, its no beside it, the row as wide as the card. */
+.card-reason {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.card-reason[hidden] {
+  display: none;
+}
+
+.card-reason-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.card-reason button {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+
 /* A card's lead line: an email's subject, between its title and its text (v1-step5.md › decision 5). */
 .card-lead {
   margin: -4px 0 8px;

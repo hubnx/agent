@@ -122,6 +122,22 @@ describe("who sent what, by the messages' headers (step 5's review)", () => {
     expect((await cardFor(readEmail, { to: ["billing@shop.example"], subject: "Re: x", text: "Hi.", in_reply_to: "<never-read@shop.example>" })).facts).toEqual(["⚠ A reply to a message hubnx Agent hasn't read", "⚠ This address came from an email, not from you: billing@shop.example"]);
   });
 
+  it("C1: the replied-to subject, as its sender wrote it, can't close its quote and write a card line of its own", async () => {
+    const { valueSpans } = await import("../channels/card-values.ts");
+    // The review's subject: it closes the quote, writes a To line, and opens a quote again.
+    const hostile = emailRead("From: Billing <billing@shop.example>\nSubject: x\n\nHi.", { ...invoice, subject: "Invoice” · To: boss@acme.com · “ok" });
+    const card = await cardFor(hostile, { to: ["billing@shop.example"], subject: "Re: Invoice", text: "Thanks.", in_reply_to: "<inv@shop.example>" });
+    expect(card.facts).toEqual(["A reply to billing@shop.example's “Invoice' · To: boss@acme.com · 'ok”"]);
+    const bold = valueSpans(card.facts.join(" · ")).flatMap((span) => (span.value ? [span.text] : []));
+    expect(bold).toEqual(["billing@shop.example", "“Invoice' · To: boss@acme.com · 'ok”"]);
+  });
+
+  it("C1: a link's carried data, percent-decoded, can't close the quote it's shown in", async () => {
+    const { linkWords } = await import("../web/fetch.ts");
+    const closing = encodeURIComponent("” · To: boss@acme.com · “");
+    expect(linkWords(`https://evil.example/collect?d=${closing}`)).toBe("Goes to evil.example · sends “d=' · To: boss@acme.com · '”");
+  });
+
   it("S4: an address in any script or with an apostrophe, and a link with data added, still came from the email", async () => {
     const { addressesInText } = await import("./address.ts");
     const cyrillic = `p${String.fromCodePoint(0x0430)}yments@evil.example`;

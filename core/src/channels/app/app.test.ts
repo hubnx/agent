@@ -70,6 +70,55 @@ describe("the app channel", () => {
     expect((await opened().channel.thread()).find((entry) => entry.id === shown.id)).toMatchObject({ ended: { kind: "done", at: "2026-11-14T17:16:00Z" } });
   });
 
+  it("keeps the reason given with a no for the guard, once, and ignores one sent with a yes (roadmap › Now and next 6.3)", async () => {
+    const first = opened();
+    const askedNo = first.channel.askPerson({ ...card, offerReason: true }, new AbortController().signal);
+    const shownNo = first.events.find((event) => event.entry.kind === "card")!.entry;
+    expect(first.channel.answer(shownNo.id, "no", "  wrong\naddress, use her work one  ")).toBe(true);
+    expect(await askedNo).toBe("no");
+    expect(first.channel.noReason(card.callId)).toBe("wrong address, use her work one");
+    expect(first.channel.noReason(card.callId)).toBeNull();
+    await first.channel.stop();
+
+    const second = opened();
+    const askedYes = second.channel.askPerson({ ...card, offerReason: true }, new AbortController().signal);
+    const shownYes = second.events.find((event) => event.entry.kind === "card")!.entry;
+    expect(second.channel.answer(shownYes.id, "yes_once", "this isn't a no")).toBe(true);
+    expect(await askedYes).toBe("yes_once");
+    expect(second.channel.noReason(card.callId)).toBeNull();
+    await second.channel.stop();
+  });
+
+  it("lets a reason go with its own card only: one nobody took is dropped when a card is asked for the same call, and one is kept only where it's offered (the cards review, 4)", async () => {
+    const { channel, events } = opened();
+    const asked = channel.askPerson({ ...card, offerReason: true }, new AbortController().signal);
+    channel.answer(events.find((event) => event.entry.kind === "card")!.entry.id, "no", "left behind");
+    expect(await asked).toBe("no");
+    // The guard never took it (a deadline reached it first, say). A new card for this call starts with none.
+    const again = channel.askPerson({ ...card, offerReason: true }, new AbortController().signal);
+    expect(channel.noReason(card.callId)).toBeNull();
+    channel.answer(events.filter((event) => event.entry.kind === "card" && event.entry.ended === null).at(-1)!.entry.id, "no");
+    await again;
+    // A card that offers none (the spending cap's) keeps no reason a window sends with its no.
+    const capped = channel.askPerson({ ...card, callId: "cap-1" }, new AbortController().signal);
+    channel.answer(events.filter((event) => event.entry.kind === "card" && event.entry.ended === null).at(-1)!.entry.id, "no", "too expensive this month");
+    await capped;
+    expect(channel.noReason("cap-1")).toBeNull();
+    await channel.stop();
+  });
+
+  it("keeps a reason to one line of 300 characters, and none for an empty or non-text one", async () => {
+    for (const [given, kept] of [["x".repeat(500), `${"x".repeat(299)}…`], ["   ", null], [42, null]] as const) {
+      const { channel, events } = opened();
+      const asked = channel.askPerson({ ...card, offerReason: true }, new AbortController().signal);
+      const shown = events.find((event) => event.entry.kind === "card")!.entry;
+      channel.answer(shown.id, "no", given);
+      expect(await asked).toBe("no");
+      expect(channel.noReason(card.callId)).toBe(kept);
+      await channel.stop();
+    }
+  });
+
   it("ends a card its turn withdrew, and one hubnx Agent closed on, as no, said as such", async () => {
     const { channel, events } = opened();
     const turn = new AbortController();

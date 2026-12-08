@@ -5,6 +5,7 @@
  *   of losing what's typed; two quick presses of "Try again" start one core, not two; the window reconnects to it
  *   and the conversation goes on.
  * - 0.1.1: a reply shows as it's written, then the finished reply takes its place (draft.png, finished.png).
+ * - 0.2: a card's values in bold, and "No, because…" passing the person's reason to the AI (no-because.png).
  * Result in surehand/local/window-check/result.txt (cleared first).
  *
  *   pnpm build && pnpm exec node scripts/check-window.ts
@@ -77,6 +78,28 @@ try {
     await finished.waitFor({ timeout: 20_000 });
     await page.screenshot({ path: path.join(out, "finished.png") });
     check((await draft.count()) === 0 && (await finished.count()) === 1, "the finished reply takes the growing one's place, shown once");
+
+    // A card's values in bold, and "No, because…": the reason reaches the AI with the no (roadmap › Now and next 6.3).
+    await box.fill("Remind me to water the plants every hour");
+    await box.press("Enter");
+    const card = page.locator('.card[data-waiting="true"]');
+    await card.waitFor({ timeout: 20_000 });
+    const bold = await card.locator(".card-facts strong").allInnerTexts();
+    check(bold.length > 0 && bold.every((value) => /\d{1,2}:\d{2}|“/.test(value)) && !bold.some((value) => value.includes("Remind me")), `the card's times are in bold, the person's own words not (${bold.join(", ")})`);
+    check((await card.getByRole("button", { name: "Don't set it up" }).count()) === 1, "one no before the reason opens");
+    await card.getByRole("button", { name: "No, because…" }).click();
+    const reason = card.getByRole("textbox", { name: /Why not\?/ });
+    await reason.fill("not every hour, every morning");
+    check((await card.getByRole("button", { name: "Don't set it up" }).count()) === 1, "one no while the reason is open: the one beside it");
+    await page.screenshot({ path: path.join(out, "no-because.png") });
+    // Escape in the reason box closes it and answers nothing: not a plain no, and what was typed is still there (the cards review, 5).
+    await reason.press("Escape");
+    check((await reason.isHidden()) && (await page.locator('.card[data-waiting="true"]').count()) === 1, "Escape closed the reason box and left the card unanswered");
+    await card.getByRole("button", { name: "No, because…" }).click();
+    check((await reason.inputValue()) === "not every hour, every morning", "the reason typed before Escape is still in the box once it's opened again");
+    await reason.press("Enter");
+    await page.locator(".message.surehand").filter({ hasText: "Understood: not every hour, every morning." }).waitFor({ timeout: 20_000 });
+    check((await page.locator('.card[data-outcome="said_no"]').count()) === 1, "the card settled as a no, and the AI read the reason given with it");
   } finally {
     await close();
   }

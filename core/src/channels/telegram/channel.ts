@@ -8,7 +8,7 @@ import type { AskedCard, PersonAnswer } from "../../agent/guard.ts";
 import { defaultAssistantName } from "../../running/assistant.ts";
 import { cardLines, cardOutcomeWords, receiptOneLine, type AskedAgain, type Asking, type CardOutcome, type Channel, type ChannelMaker, type Delivery, type IncomingMessage, type MessageOutcome, type TellExtras } from "../channel.ts";
 import { telegramApi, TelegramError, telegramProblem, type InlineButton, type TelegramApi, type TelegramUpdate, type TelegramUser } from "./api.ts";
-import { plainHtml, splitReply } from "./format.ts";
+import { plainHtml, splitReply, valuesHtml } from "./format.ts";
 import { telegramState, type Owner, type Outgoing, type TelegramState } from "./state.ts";
 
 export type TelegramChannelOptions = {
@@ -374,7 +374,7 @@ export function telegramChannel(options: TelegramChannelOptions) {
     if (!owner) throw new Error("Telegram isn't paired with anyone yet, so nobody can be asked");
     const cardId = randomBytes(16).toString("base64url");
     const fixed = cardLines(card);
-    const lines = [`<b>${plainHtml(card.summary)}</b>`, ...(card.lead ? [plainHtml(card.lead)] : [])];
+    const lines = [`<b>${plainHtml(card.summary)}</b>`, ...(card.lead ? [valuesHtml(card.lead)] : [])];
     // A batch: each item as its own card would say it; picking some needs the window (v1-step5.md › 5b).
     // Each item whole, or (one too long for a message) the batch answered on the computer: never a yes over text the
     // person wasn't shown (step 5's review, S3).
@@ -388,8 +388,8 @@ export function telegramChannel(options: TelegramChannelOptions) {
     const cutAt = lines.length;
     if (cut) lines.push("This is its start: Show all sends the rest, then you can say yes.");
     // No To line where the title already names the one recipient, or a fact lists them (decision 5).
-    if (card.recipient && !card.summary.includes(card.recipient) && !fixed.facts.some((fact) => fact.startsWith("To: "))) lines.push(`To: ${plainHtml(card.recipient)}`);
-    if (fixed.facts.length > 0) lines.push(plainHtml(fixed.facts.join(" · ")));
+    if (card.recipient && !card.summary.includes(card.recipient) && !fixed.facts.some((fact) => fact.startsWith("To: "))) lines.push(`To: <b>${plainHtml(card.recipient)}</b>`);
+    if (fixed.facts.length > 0) lines.push(valuesHtml(fixed.facts.join(" · ")));
     if (fixed.warning) lines.push(`⚠ ${plainHtml(fixed.warning)}`);
     if (fixed.source) lines.push(plainHtml(fixed.source));
     lines.push(plainHtml(fixed.deadline));

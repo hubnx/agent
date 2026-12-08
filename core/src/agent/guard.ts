@@ -50,6 +50,8 @@ export type AskedCard = ApprovalCard & {
   readonly changeSetting?: "monthly_cap";
   /** A card that got no answer can be asked again: only the person's conversation's (a schedule's run or the cap's card can't be; step 3's review, telegram 9). */
   readonly askAgain?: boolean;
+  /** "No, because…" is offered: only on a card whose no is read with its reason (the gate's; not the cap's, whose no ends the task and tells the AI nothing). */
+  readonly offerReason?: boolean;
 };
 
 /** Shows the card to the person on their channel and waits for a button; the signal ends the wait when the turn is stopped. */
@@ -84,6 +86,8 @@ export function guardTurn(options: {
   readonly origin?: { readonly kind: "schedule"; readonly name: string };
   /** What the AI's next step could cost, when that's worth saying on a card (v1-screens.md › Step 3); null when not. */
   readonly spendingNote?: () => Promise<string | null>;
+  /** The reason the person gave with a no to the card for this call ("No, because…"), once; null when none. Taken after every ask, whatever its outcome. */
+  readonly noReason?: (callId: string) => string | null;
   readonly now?: () => Date;
 }): { readonly tools: readonly AgentTool[]; readonly approve: TurnSettings["approve"]; readonly approveRound: NonNullable<TurnSettings["approveRound"]>; readonly notePersonWords: (content: readonly UserPart[]) => void; readonly noteSearched: (sources: readonly WebSource[]) => Promise<void> } {
   const now = options.now ?? (() => new Date());
@@ -256,17 +260,21 @@ export function guardTurn(options: {
     const waitMs = options.answerTimeoutMs ?? defaultAnswerTimeoutMs;
     const answerBy = new Date(now().getTime() + waitMs);
     const spending = (await options.spendingNote?.().catch(() => null)) ?? null;
-    const asked: AskedCard = { ...card, facts: spending === null ? card.facts : [...card.facts, spending], callId: call.id, answerBy: answerBy.toISOString(), timeZone: options.timeZone ?? "UTC", source: card.cameAfter === null ? source() : null, askAgain: options.origin === undefined, editable: safety?.editable !== undefined, offerDraft: safety?.draftInput !== undefined };
+    const asked: AskedCard = { ...card, facts: spending === null ? card.facts : [...card.facts, spending], callId: call.id, answerBy: answerBy.toISOString(), timeZone: options.timeZone ?? "UTC", source: card.cameAfter === null ? source() : null, askAgain: options.origin === undefined, editable: safety?.editable !== undefined, offerDraft: safety?.draftInput !== undefined, offerReason: options.noReason !== undefined };
     // Its own signal ends when the turn stops or the wait runs out, so the channel can close the card's buttons.
     const asking = new AbortController();
     const stopAsking = () => asking.abort();
     signal.addEventListener("abort", stopAsking, { once: true });
     let waited: Waited<PersonAnswer>;
+    // The reason the person wrote with a no, taken however the ask ended (a yes, a stop, the deadline): kept past this
+    // card it would be told to the AI, and put in the Log, with the next no asked for the same call (the cards review, 4).
+    let reasonWithNo: string | null = null;
     try {
       waited = await untilDeadline(options.askPerson(asked, asking.signal), answerBy, waitMs, now);
     } finally {
       signal.removeEventListener("abort", stopAsking);
       asking.abort();
+      reasonWithNo = options.noReason?.(call.id) ?? null;
     }
     // A button pressed after the turn was stopped answers nothing: no run, no standing yes.
     if (signal.aborted) return declined("the turn was stopped before the answer came");
@@ -299,8 +307,10 @@ export function guardTurn(options: {
       await judged(always ? "yes_always" : "yes_once", card.summary, card.cameAfter, reason);
       return { decision: "allowed" };
     }
-    await judged("no", card.summary, card.cameAfter, null);
-    return declined(answer === "no" ? "the person said no" : "no clear answer was given");
+    // Their reason goes to the AI with the no, in their own words, so its next try is right (Hermes #157342).
+    const because = answer === "no" ? reasonWithNo : null;
+    await judged("no", card.summary, card.cameAfter, because === null ? null : `you said no: “${because}”`);
+    return declined(answer !== "no" ? "no clear answer was given" : because === null ? "the person said no" : `the person said no, because: “${because}”`);
   };
 
   /**
@@ -352,19 +362,23 @@ export function guardTurn(options: {
         timeZone: options.timeZone ?? "UTC",
         source: first.cameAfter === null ? source() : null,
         askAgain: false,
+        offerReason: options.noReason !== undefined,
         batch: asking.map(({ call, card: item }) => ({ callId: call.id, summary: item.summary, lead: item.lead ?? null, content: item.content, facts: item.facts })),
       };
       const stop = new AbortController();
       const stopAsking = () => stop.abort();
       signal.addEventListener("abort", stopAsking, { once: true });
       let waited: Waited<PersonAnswer>;
+      let reasonWithNo: string | null = null;
       try {
         waited = await untilDeadline(options.askPerson(card, stop.signal), answerBy, waitMs, now);
       } finally {
         signal.removeEventListener("abort", stopAsking);
         stop.abort();
+        reasonWithNo = options.noReason?.(card.callId) ?? null;
       }
       const answer = waited.kind === "answered" && !signal.aborted ? waited.answer : null;
+      const because = answer === "no" ? reasonWithNo : null;
       const chosen = answer === "yes_once" ? new Set(asking.map(({ call }) => call.id)) : typeof answer === "object" && answer !== null && answer.kind === "chosen" ? new Set(answer.callIds) : new Set<string>();
       for (const { call, card: item } of asking) {
         const record = (answerGiven: Extract<LogEvent, { type: "approval" }>["answer"], reason: string | null) =>
@@ -378,8 +392,8 @@ export function guardTurn(options: {
           await record("yes_once", null);
           decided.set(call.id, { decision: "allowed" });
         } else {
-          await record("no", answer === "no" ? null : "you left it out");
-          decided.set(call.id, declined(answer === "no" ? "the person said no" : "the person left this one out"));
+          await record("no", answer !== "no" ? "you left it out" : because === null ? null : `you said no: “${because}”`);
+          decided.set(call.id, declined(answer !== "no" ? "the person left this one out" : because === null ? "the person said no" : `the person said no, because: “${because}”`));
         }
       }
     }

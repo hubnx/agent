@@ -234,6 +234,8 @@ async function wire(options: SurehandOptions, folders: Folders, sandbox: Sandbox
     grants,
     timeZone: settings.timeZone,
     onRecorded: cards.recorded,
+    // Only the channel the no was given on has its reason; asked of each, it's handed over once.
+    noReason: (callId: string) => channels.reduce<string | null>((found, channel) => found ?? channel.noReason?.(callId) ?? null, null),
   });
   // A schedule's card is asked once the channels exist (a run can ask before they've started), on every one, with a
   // sound on the first only, and silently at night (v1-step3.md › 3a).

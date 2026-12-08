@@ -275,3 +275,32 @@ describe("openSession", () => {
     });
   });
 });
+
+describe("a no with the person's reason (roadmap › Now and next 6.3)", () => {
+  const send: SafeTool = {
+    spec: { name: "send_email", description: "Sends an e-mail", inputSchema: { type: "object" } },
+    safety: { effect: "sends", describe: (input) => ({ summary: `Send an e-mail to ${(input as { to: string }).to}`, recipient: (input as { to: string }).to, undoable: false }) },
+    run: async () => ({ output: "sent", outcome: "succeeded" }),
+  };
+
+  it("tells the AI why, in the person's words, records it for the Log, and never runs the step", async () => {
+    let sent = false;
+    const tools = [{ ...send, run: async () => ((sent = true), { output: "sent", outcome: "succeeded" as const }) }];
+    const { provider, requests } = scriptedModel([{ type: "tool_call", call: { id: "s1", name: "send_email", input: { to: "ann@home.example" } } }, { type: "done", stopReason: "tool_calls", usage: usage() }], reply("Sorry, which address?"));
+    const asked: string[] = [];
+    await openSession(options(provider, { tools, askPerson: async () => "no", noReason: (callId) => (asked.push(callId), "wrong address, use her work one") })).send(say("Email Ann"));
+    expect(sent).toBe(false);
+    expect(asked).toEqual(["s1"]);
+    expect(JSON.stringify(requests[1]!.messages)).toContain("the person said no, because: “wrong address, use her work one”");
+    expect(await logOf()).toContainEqual(expect.objectContaining({ type: "approval", answer: "no", reason: "you said no: “wrong address, use her work one”" }));
+  });
+
+  it("takes the reason after any answer so none outlives its card, but passes it on only with a no (the cards review, 4)", async () => {
+    const { provider, requests } = scriptedModel([{ type: "tool_call", call: { id: "s2", name: "send_email", input: { to: "ann@home.example" } } }, { type: "done", stopReason: "tool_calls", usage: usage() }], reply("Sent."));
+    const asked: string[] = [];
+    await openSession(options(provider, { tools: [send], askPerson: async () => "yes_once", noReason: (callId) => (asked.push(callId), "never passed on") })).send(say("Email Ann"));
+    expect(asked).toEqual(["s2"]);
+    expect(JSON.stringify(requests[1]!.messages)).not.toContain("never passed on");
+    expect(await logOf()).not.toContainEqual(expect.objectContaining({ type: "approval", reason: expect.stringContaining("never passed on") }));
+  });
+});

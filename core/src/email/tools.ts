@@ -5,6 +5,7 @@
 
 import type { SafeTool } from "../agent/guard.ts";
 import type { ActionDescription, DescribeContext, MailMessageSeen } from "../safety/gate.ts";
+import { quotedWords } from "../safety/quoted-words.ts";
 import { addressesIn, linkWords } from "../web/fetch.ts";
 import { addressesInText } from "./address.ts";
 import { providerNames } from "./providers.ts";
@@ -166,7 +167,7 @@ export function emailTools(options: EmailToolOptions): SafeTool[] {
     // The message replied to, when hubnx Agent read it: only its own sender is exempt from the warning below (step 5's
     // review, S5), and the card names it (S15). A reply to a message it never read says so.
     const repliedTo = outgoing.inReplyTo ? (context.mail?.message(outgoing.inReplyTo) ?? null) : null;
-    const replyLine = outgoing.inReplyTo === null ? [] : repliedTo ? [`A reply to ${repliedTo.sender}'s “${shortened(repliedTo.subject, 60)}”`] : ["⚠ A reply to a message hubnx Agent hasn't read"];
+    const replyLine = outgoing.inReplyTo === null ? [] : repliedTo ? [`A reply to ${repliedTo.sender}'s ${quotedWords(shortened(repliedTo.subject, 60))}`] : ["⚠ A reply to a message hubnx Agent hasn't read"];
     // An address only an email gave, or a link only an email gave (with anything added after it): said on the card.
     const warnings = [
       ...everyone.flatMap((address) => (context.mail?.addressSender(address) && address !== repliedTo?.sender ? [`⚠ This address came from an email, not from you: ${address}`] : [])),
