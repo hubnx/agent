@@ -13,6 +13,14 @@ export type ReleaseNote = { readonly version: string; readonly lines: readonly s
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: "0.2.0",
+    lines: [
+      "Replies appear as they're written, and pressing Stop no longer counts as a failed run.",
+      "Amounts, dates and addresses are in bold on every card, and \"No, because…\" tells your agent why you said no.",
+      "LM Studio's AIs are offered beside Ollama's, so any AI you run on your computer works.",
+    ],
+  },
+  {
     version: "0.1.0",
     lines: [
       "hubnx Agent's first public release: your own AI agent, on your computer, that asks before it sends, spends, deletes or posts anything.",
