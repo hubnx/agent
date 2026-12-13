@@ -1,19 +1,19 @@
 // The keys in an OpenClaw install that hubnx Agent can use (docs/port/imports.md › 7; formats under
-// What OpenClaw keeps, and where): API keys for a model route hubnx Agent has, and a Telegram bot token.
+// What OpenClaw keeps, and where): API keys for a model route hubnx Agent has, and a Telegram or Discord bot token.
 // Never a sign-in (an `oauth` or `token` profile: Anthropic's subscription token is one), never a secret reference
 // followed, never `${VAR}` filled in. A key is found by name here and read again only after the person's yes.
 
 import type { ModelRoute } from "../models/index.ts";
-import { keyProviders, routeOfProvider, type FoundKey, type KeyPlace } from "./keys.ts";
+import { keyProviders, plausibleDiscordToken, routeOfProvider, type FoundKey, type KeyPlace } from "./keys.ts";
 import { at, objectOf, parseJson, plainText, textOf } from "./source-files.ts";
 
-/** Keys written into the settings: a provider's `apiKey`, `env.vars`, the older `env.NAME`, the Telegram token. */
+/** Keys written into the settings: a provider's `apiKey`, `env.vars`, the older `env.NAME`, the Telegram and Discord tokens. */
 export function keysInConfig(config: Record<string, unknown>, path: string, from: string, store: string): FoundKey[] {
   const found: FoundKey[] = [];
   // A value written in, or a `store` reference into OpenClaw's own secret store (its state database, read like its
   // saved sign-ins); never one that runs a command, reads a file or names an environment variable.
-  const placeOf = (keys: readonly string[]): KeyPlace | null => {
-    if (plainText(at(config, keys)) !== null) return { kind: "config", path, keys };
+  const placeOf = (keys: readonly string[], plausible: (value: string | null) => boolean = () => true): KeyPlace | null => {
+    if (plainText(at(config, keys)) !== null) return plausible(plainText(at(config, keys))) ? { kind: "config", path, keys } : null;
     const name = storeName(at(config, keys));
     return name ? { kind: "secret_store", path: store, name } : null;
   };
@@ -33,6 +33,12 @@ export function keysInConfig(config: Record<string, unknown>, path: string, from
   for (const keys of [["channels", "telegram", "botToken"], ...(account ? [["channels", "telegram", "accounts", account, "botToken"]] : []), ["env", "vars", "TELEGRAM_BOT_TOKEN"]]) {
     const place = placeOf(keys);
     if (place) found.push({ key: { kind: "telegram_token" }, place, from });
+  }
+  const discord = objectOf(at(config, ["channels", "discord"]));
+  const discordAccount = textOf(discord?.["defaultAccount"]);
+  for (const keys of [["channels", "discord", "token"], ...(discordAccount ? [["channels", "discord", "accounts", discordAccount, "token"]] : []), ["env", "vars", "DISCORD_BOT_TOKEN"]]) {
+    const place = placeOf(keys, plausibleDiscordToken);
+    if (place) found.push({ key: { kind: "discord_token" }, place, from });
   }
   return found;
 }

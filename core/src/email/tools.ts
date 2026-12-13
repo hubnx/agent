@@ -4,7 +4,7 @@
 // The app password never enters the AI's context.
 
 import type { SafeTool } from "../agent/guard.ts";
-import type { ActionDescription, DescribeContext, MailMessageSeen } from "../safety/gate.ts";
+import { originWords, type ActionDescription, type DescribeContext, type MailMessageSeen } from "../safety/gate.ts";
 import { quotedWords } from "../safety/quoted-words.ts";
 import { addressesIn, linkWords } from "../web/fetch.ts";
 import { addressesInText } from "./address.ts";
@@ -166,12 +166,18 @@ export function emailTools(options: EmailToolOptions): SafeTool[] {
     const everyone = [...outgoing.to, ...outgoing.cc, ...outgoing.bcc];
     // The message replied to, when hubnx Agent read it: only its own sender is exempt from the warning below (step 5's
     // review, S5), and the card names it (S15). A reply to a message it never read says so.
-    const repliedTo = outgoing.inReplyTo ? (context.mail?.message(outgoing.inReplyTo) ?? null) : null;
+    const repliedTo = outgoing.inReplyTo ? (context.provenance?.message(outgoing.inReplyTo) ?? null) : null;
     const replyLine = outgoing.inReplyTo === null ? [] : repliedTo ? [`A reply to ${repliedTo.sender}'s ${quotedWords(shortened(repliedTo.subject, 60))}`] : ["⚠ A reply to a message hubnx Agent hasn't read"];
-    // An address only an email gave, or a link only an email gave (with anything added after it): said on the card.
+    // An address only an email, a file or a forwarded message gave, or a link only one gave (with anything added after it): said on the card.
     const warnings = [
-      ...everyone.flatMap((address) => (context.mail?.addressSender(address) && address !== repliedTo?.sender ? [`⚠ This address came from an email, not from you: ${address}`] : [])),
-      ...addressesIn(outgoing.text).flatMap((url) => (context.mail?.linkSender(url) ? [`⚠ This link came from an email: ${linkWords(url)}`] : [])),
+      ...everyone.flatMap((address) => {
+        const origin = context.provenance?.addressOrigin(address);
+        return origin && address !== repliedTo?.sender ? [`⚠ This address came from ${originWords(origin)}, not from you: ${address}`] : [];
+      }),
+      ...addressesIn(outgoing.text).flatMap((url) => {
+        const origin = context.provenance?.linkOrigin(url);
+        return origin ? [`⚠ This link came from ${originWords(origin)}: ${linkWords(url)}`] : [];
+      }),
     ];
     return {
       summary: `Send an email to ${outgoing.to[0]}${everyone.length > 1 ? ` and ${everyone.length - 1} more` : ""}`,

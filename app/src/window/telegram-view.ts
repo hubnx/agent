@@ -38,7 +38,7 @@ export function telegramView(dialog: HTMLDialogElement, surehand: SurehandBridge
         "section",
         { className: "settings-section" },
         element("p", { className: "settings-help", textContent: said.what }),
-        element("ol", { className: "telegram-steps" },
+        element("ol", { className: "bot-steps" },
           element("li", {}, element("p", { textContent: said.stepOne }), button(`${said.openBotFather} ↗`, () => openLink("https://t.me/BotFather"))),
           element("li", {}, element("label", { htmlFor: "telegram-token", textContent: said.stepTwo }), token, element("p", { className: "settings-help", textContent: said.tokenHelp }), element("div", { className: "settings-actions" }, connect), problem),
         ),

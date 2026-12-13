@@ -4,7 +4,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { signingKeyFor, storeIdentities } from "./package.ts";
+import { signingKeyFor, storeIdentities, storeTileFiles, storeTilesFolder } from "./package.ts";
+import { isBlankPng, pngSize } from "./png.ts";
 import { publicKeyOf } from "../electron/update-signature.ts";
 
 describe("packaging's refusals", () => {
@@ -12,6 +13,17 @@ describe("packaging's refusals", () => {
     expect(storeIdentities.partner_center).toEqual({ identityName: "HubNexus.hubnxAgent", publisher: "CN=5458573A-9726-40B7-A091-CEC1D0E2F4D0", publisherDisplayName: "Hub Nexus" });
     expect(storeIdentities.test.identityName).not.toBe(storeIdentities.partner_center.identityName);
     expect(storeIdentities.test.publisher).not.toBe(storeIdentities.partner_center.publisher);
+  });
+
+  it("carries every Store tile at its size and showing the icon, so electron-builder never puts in its sample pictures (certification 10.1.1.11 refused 0.1.0 for a default image, 2026-12-07)", () => {
+    const expected = storeTileFiles();
+    expect(readdirSync(storeTilesFolder).filter((file) => !file.startsWith(".")).sort(), "scripts/render-icons.ts draws them").toEqual(expected.map((tile) => tile.file).sort());
+    for (const required of ["StoreLogo", "Square44x44Logo", "Square150x150Logo", "Wide310x150Logo"]) expect(expected.some((tile) => tile.file.startsWith(`${required}.`))).toBe(true);
+    for (const tile of expected) {
+      const png = readFileSync(path.join(storeTilesFolder, tile.file));
+      expect(pngSize(png), tile.file).toEqual({ width: tile.width, height: tile.height });
+      expect(isBlankPng(png), `${tile.file} shows nothing`).toBe(false);
+    }
   });
 
   it("refuses a release without the release's key; a check gets a key of its own, the Store's copy none (P3)", () => {

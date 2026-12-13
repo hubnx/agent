@@ -20,7 +20,7 @@ const folder = await mkdtemp(path.join(tmpdir(), "surehand-telegram-preview-"));
 const token = "123456:preview-only-token-for-this-script";
 const person = 42;
 const telegram = await standInBotApi({ token });
-const channel = telegramChannel({ api: telegramApi(token, { base: telegram.base }), state: telegramState(folder), onMessage: async () => "answered", onProblem: (text) => console.error(text), pollSeconds: 1 });
+const channel = telegramChannel({ api: telegramApi(token, { base: telegram.base }), state: telegramState(folder), attachments: { dataFolder: folder, toolsFolder: `${folder}-files`, timeZone: "UTC" }, onMessage: async () => "answered", onProblem: (text) => console.error(text), pollSeconds: 1 });
 const until = async (condition: () => boolean) => {
   for (const started = Date.now(); !condition() && Date.now() - started < 10_000; ) await new Promise((resolve) => setTimeout(resolve, 50));
 };

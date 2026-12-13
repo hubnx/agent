@@ -1,6 +1,6 @@
 {
   "name": "@surehand/app",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "main": "dist/electron/main.cjs",
@@ -12,7 +12,7 @@
     }
   },
   "scripts": {
-    "build": "vite build && vite build -c electron/vite.config.ts --mode main && vite build -c electron/vite.config.ts --mode preload && vite build -c electron/vite.config.ts --mode core",
+    "build": "vite build && vite build -c electron/vite.config.ts --mode main && vite build -c electron/vite.config.ts --mode preload && vite build -c electron/vite.config.ts --mode core && vite build -c electron/vite.config.ts --mode pdf-worker",
     "dev": "pnpm build && node scripts/start.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",

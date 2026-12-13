@@ -5,6 +5,7 @@ export { importFolder, importsFolder, ledgerKeys, newImportId, readPlan, riskOf,
 export { placeShown } from "../running/place-shown.ts";
 export { keyNote, outcomesView, previewView, readTicks, renderPreview, type OutcomesView, type PreviewContext, type PreviewView } from "./preview.ts";
 export { indexKept, searchImports, type ImportHit } from "./search.ts";
+export { secretNameOfKey } from "./keys.ts";
 export { importSources, type ImportSource, type PlanOptions } from "./sources.ts";
 export { memoryQuestion } from "./memory-paste.ts";
 export { hermesPersona, openClawName } from "./suggested-name.ts";

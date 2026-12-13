@@ -23,12 +23,12 @@ const sections: readonly { readonly title: string; readonly done: string; readon
 ];
 
 /**
- * What to know before keeping a key found, said where it's asked about. A Telegram bot is read by one program at a
- * time: one the other app still runs with would fight hubnx Agent for its messages (v1-step4.md › Review of 4a and 4b).
+ * What to know before keeping a key found, said where it's asked about. A Telegram or Discord bot is read by one program
+ * at a time: one the other app still runs with would fight hubnx Agent for its messages (v1-step4.md › Review of 4a and 4b).
  */
 export function keyNote(plan: ImportPlan, key: KeyFound): string | null {
   const title = sourceTitles[plan.source];
-  return key.kind === "telegram_token" ? `${title} may still be using this bot. Stop ${title} first, or keep this bot for ${title} and make a new one for hubnx Agent.` : null;
+  return key.kind !== "model_key" ? `${title} may still be using this bot. Stop ${title} first, or keep this bot for ${title} and make a new one for hubnx Agent.` : null;
 }
 
 /** One line of shown text: no line breaks, and no key, whatever the source put in it. */

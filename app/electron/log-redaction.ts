@@ -59,6 +59,8 @@ export function redactLog(text: string, home: string): string {
     .replace(/[\p{L}\p{N}._%+-]+(?:@|%40)[\p{L}\p{N}.-]+\.[\p{L}]{2,}/gu, "<email>")
     // A Telegram bot's token: digits, a colon, 35 characters.
     .replace(/\b\d{6,12}:[A-Za-z0-9_-]{30,}\b/g, "<key>")
+    // A Discord bot's token: three parts joined by dots.
+    .replace(/\b[A-Za-z0-9_-]{24,}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,}\b/g, "<key>")
     // Keys by their makers' prefixes, then any long run of key characters.
     .replace(/\b(sk|pk|rk|xox[abp])-[A-Za-z0-9_-]{8,}/g, "<key>")
     .replace(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi, "Bearer <key>")

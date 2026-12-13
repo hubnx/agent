@@ -4,7 +4,7 @@
 # and folders' rules, step 6's review P6); the AppImage updating itself to a newer build and going back
 # (app/scripts/check-update-runner.ts); and a release build's locks: its fuses set, no DevTools port answered, never
 # plain Node (app/scripts/check-release-locks.ts, P1 and P5), on a virtual screen.
-# Started by hand only (`gh workflow run linux-packages.yml`): its minutes count against the free monthly minutes.
+# Started by hand only, in the public repository (`gh workflow run linux-packages.yml -R hubnx/agent`).
 name: Linux packages
 
 on:
@@ -19,6 +19,9 @@ defaults:
 
 jobs:
   linux:
+    # In a public repository only, where GitHub's standard runners are free; a private copy's run is skipped, since
+    # the organization's private minutes are 2,000 a month and Windows counts twice.
+    if: github.event.repository.visibility == 'public'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

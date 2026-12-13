@@ -6,9 +6,17 @@ import { randomBytes } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
 import type { AskedCard, PersonAnswer } from "../../agent/guard.ts";
 import { defaultAssistantName } from "../../running/assistant.ts";
-import { cardLines, cardOutcomeWords, receiptOneLine, type AskedAgain, type Asking, type CardOutcome, type Channel, type ChannelMaker, type Delivery, type IncomingMessage, type MessageOutcome, type TellExtras } from "../channel.ts";
+import { askedCards } from "../asked-cards.ts";
+import { attachmentLimits, type ClaimedFile } from "../attachments.ts";
+import { cardLayout, choiceData, choicesOf, type CardLine, type ChoiceButton } from "../card-layout.ts";
+import { lateBy, receiptOneLine, type AskedAgain, type Asking, type Channel, type ChannelMaker, type Delivery, type IncomingMessage, type MessageOutcome, type TellExtras } from "../channel.ts";
+import { firstPartOf, forwardedFilesNotRead, forwardedPart, noFiles, readAndKeepFiles, type FilesRead } from "../message-files.ts";
+import { editsInOrder, sendPacing } from "../pacing.ts";
+import { tryPairingCode } from "../pairing.ts";
+import type { WhereToSave } from "../saved-attachments.ts";
 import { telegramApi, TelegramError, telegramProblem, type InlineButton, type TelegramApi, type TelegramUpdate, type TelegramUser } from "./api.ts";
-import { plainHtml, splitReply, valuesHtml } from "./format.ts";
+import { filesNamedBy, notReadLine, type NamedFile } from "./files.ts";
+import { plainHtml, replyWithTail, valuesHtml } from "./format.ts";
 import { telegramState, type Owner, type Outgoing, type TelegramState } from "./state.ts";
 
 export type TelegramChannelOptions = {
@@ -23,24 +31,27 @@ export type TelegramChannelOptions = {
   readonly onProblem: (text: string) => void;
   /** "Ask me again" tapped on a card that got no answer: a fresh card for the same call (running/conversation.ts). */
   readonly onAskAgain?: (callId: string) => Promise<AskedAgain>;
+  /** Where a file the person sends is kept (the files folder's "From chats"), so the agent can use it again. */
+  readonly attachments: WhereToSave;
   readonly now?: () => Date;
   readonly pollSeconds?: number;
   readonly sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
 };
 
+/** Where a card is shown: its chat and message. */
+type CardHandle = { readonly chatId: number; readonly messageId: number };
+
 /** A batch item's text, the most shown whole on Telegram's card (a message holds 4,096 characters in all). */
 const longestBatchItem = 600;
 
-const choiceLetters = { yes_once: "y", no: "n", yes_always: "a", show_all: "s" } as const;
 const sendGapMs = 1_100;
 const typingEveryMs = 4_000;
 const longestCardContent = 3_000;
-/** The most parts "Show all" sends; past them the window shows the rest, and Telegram offers only the no. */
-const mostParts = 12;
+// Said for files that aren't read, so a forwarded or inline bot's picture, or a picture swapped in an edit, is never met with silence.
+const viaBotFilesNotRead = "hubnx Agent doesn't read files inside a message sent through another bot: send the file itself.";
+const editedFilesNotRead = "hubnx Agent reads a file when it is sent, not when a message is edited: send it again as a new message.";
 const tooLongForTelegram = "The rest is too long for Telegram: read it in hubnx Agent's window on your computer, and answer it there.";
-const wrongCodesAllowed = 5;
 const awayNoticeMs = 24 * 60 * 60_000;
-const lateMs = 10 * 60_000;
 /** As cards say where they were answered: "answered on Telegram". */
 const channelName = "Telegram";
 
@@ -59,36 +70,25 @@ export function telegramChannel(options: TelegramChannelOptions) {
   let bot: TelegramUser | null = null;
   let owner: Owner | null = null;
   let polling: Promise<void> | null = null;
-  // Cards waiting for the person's tap, by their random id; gone after a restart, so an old card has expired.
-  // `shownElsewhere`: the window shows it too, so a tap here says "answered on Telegram" on both copies.
-  // `offered`: the letters its buttons carry now; a card cut short offers only "Show all" and no until it's shown whole.
-  // `askId`: the ask's own id, for an answer elsewhere; `whole`: the card as it reads once all of it has been sent.
-  const waiting = new Map<string, { readonly offered: ReadonlySet<string>; readonly chatId: number; readonly messageId: number; readonly card: AskedCard; readonly askId: string; readonly shownElsewhere: boolean; readonly whole: string; readonly answers: readonly (readonly InlineButton[])[]; resolve(answer: PersonAnswer): void }>();
-  // "Ask me again" buttons by a short token (Telegram's button data is 64 bytes at most), the newest kept.
-  const askAgainTokens = new Map<string, string>();
-  const askAgainCards = new Map<string, string>();
-  // Cards whose outcome is still to come, by their tool call, for `settleCard` to edit once more: one answered yes
-  // (`running`: it ran or failed) or one withdrawn (a stop, or its deadline: "no answer by …"). `answeredOn`: the
-  // channel it was answered on, when it was shown on more than one.
-  const settling = new Map<string, { readonly chatId: number; readonly messageId: number; readonly card: AskedCard; readonly running: boolean; readonly answeredOn: string | null }>();
-  // An answer given elsewhere while a card was being sent (and what came of it, if that came too), by its ask's id:
-  // it ends with them once it's sent, instead of as withdrawn.
-  // Each message's edits in order, the newest text winning over one not sent yet (telegram 5 and 6).
-  const edits = new Map<number, { latest: number; chain: Promise<void> }>();
-  const answeredWhileSending = new Map<string, { readonly callId: string; readonly answer: PersonAnswer; readonly on: string; readonly outcome: CardOutcome | null }>();
-  // The tool call of each card being sent, by its ask's id, so an answer from elsewhere can be kept for it.
-  const sendingCall = new Map<string, string>();
-  // What came of a card withdrawn (a stop, its deadline) while it was still being sent, by its tool call: it ends with
-  // that once sent, never as plainly withdrawn (step 4's run: a stop during a slow send lost "no answer by …").
-  const settledWhileSending = new Map<string, CardOutcome>();
-  // Set when hubnx Agent begins closing: a card withdrawn from then on was cut off by the close.
-  let closingNow = false;
-  const ended = (card: AskedCard, outcome: CardOutcome, answeredOn: string | null) => `${card.summary}\n\n${cardOutcomeWords(card, outcome, answeredOn)}`;
-  const answered = (answer: PersonAnswer): CardOutcome => (answer === "no" ? { kind: "said_no" } : { kind: "running", always: answer === "yes_always" });
-  let pausedUntil = 0;
-  let lastSendAt = 0;
+  const pacing = sendPacing(sendGapMs);
   let flushing: Promise<void> = Promise.resolve();
   let conflictTold = false;
+
+  /** Every card this channel has asked and not yet seen ended: the shared rules (../asked-cards.ts), drawn and pressed here. */
+  const cards = askedCards<CardHandle, readonly (readonly InlineButton[])[]>(
+    {
+      channelName,
+      edit: (handle, edit) => editCard(handle.chatId, handle.messageId, edit.text, { html: edit.formatted, ...(edit.buttons ? { buttons: edit.buttons } : {}) }),
+      same: (a, b) => a.chatId === b.chatId && a.messageId === b.messageId,
+      askAgainButtons: (data) => [[{ text: "Ask me again", callback_data: data }]],
+      wholeText: {
+        partSize: longestCardContent,
+        send: async (handle, part) => void (await sendNow(handle.chatId, `<pre>${plainHtml(part)}</pre>`, part)),
+        sayTooLong: async (handle) => void (await sendNow(handle.chatId, plainHtml(tooLongForTelegram), tooLongForTelegram)),
+      },
+    },
+    { onProblem: options.onProblem, ...(options.onAskAgain ? { onAskAgain: options.onAskAgain } : {}) },
+  );
 
   const isOwner = (from: TelegramUser | undefined, chatId: number | undefined) => owner !== null && from !== undefined && from.id === owner.userId && chatId === owner.chatId;
 
@@ -99,9 +99,9 @@ export function telegramChannel(options: TelegramChannelOptions) {
   async function sendNow(chatId: number, html: string, plain: string, sending: { readonly buttons?: readonly (readonly InlineButton[])[]; readonly silent?: boolean } = {}): Promise<number> {
     let asHtml = true;
     for (let attempt = 0; ; attempt++) {
-      const wait = Math.max(pausedUntil - Date.now(), lastSendAt + sendGapMs - Date.now(), 0);
+      const wait = pacing.waitMs();
       if (wait > 0) await sleep(wait, stopping.signal);
-      lastSendAt = Date.now();
+      pacing.sent();
       try {
         return (await api.sendMessage(chatId, asHtml ? html : plain, { html: asHtml, ...sending })).message_id;
       } catch (error) {
@@ -113,7 +113,7 @@ export function telegramChannel(options: TelegramChannelOptions) {
         if (error.kind === "rejected") throw error;
         if (error.kind === "rate_limited") {
           // Every send waits, not just this one: the limit is the bot's.
-          pausedUntil = Date.now() + (error.retryAfterSeconds ?? 1) * 1000;
+          pacing.pauseFor(error.retryAfterSeconds ?? 1);
           continue;
         }
         if ((error.kind === "network" || error.kind === "server") && attempt < 1) continue;
@@ -127,24 +127,21 @@ export function telegramChannel(options: TelegramChannelOptions) {
    * sends and waiting out Telegram's "too many requests", HTML refused read as plain; a last refusal said, never
    * dropped silently (step 3's review, telegram 5 and 6).
    */
-  function editCard(chatId: number, messageId: number, text: string, editing: { readonly html?: boolean; readonly buttons?: readonly (readonly InlineButton[])[] } = {}): void {
-    const entry = edits.get(messageId) ?? { latest: 0, chain: Promise.resolve() };
-    const mine = ++entry.latest;
-    entry.chain = entry.chain.then(async () => {
-      if (mine !== entry.latest) return;
-      let asHtml = editing.html === true;
+  const editCard = (() => {
+    const inOrder = editsInOrder<number, { readonly chatId: number; readonly text: string; readonly html: boolean; readonly buttons?: readonly (readonly InlineButton[])[] }>(async (messageId, edit, isNewest) => {
+      let asHtml = edit.html;
       for (let attempt = 0; attempt < 4; attempt++) {
-        const wait = Math.max(pausedUntil - Date.now(), lastSendAt + sendGapMs - Date.now(), 0);
+        const wait = pacing.waitMs();
         if (wait > 0) await sleep(wait, stopping.signal);
         // A newer edit came while this one waited: it's the one to send.
-        if (mine !== entry.latest) return;
-        lastSendAt = Date.now();
+        if (!isNewest()) return;
+        pacing.sent();
         try {
-          await api.editMessage(chatId, messageId, asHtml ? text : htmlToPlain(text), { html: asHtml, ...(editing.buttons ? { buttons: editing.buttons } : {}) });
+          await api.editMessage(edit.chatId, messageId, asHtml ? edit.text : htmlToPlain(edit.text), { html: asHtml, ...(edit.buttons ? { buttons: edit.buttons } : {}) });
           return;
         } catch (error) {
           if (error instanceof TelegramError && error.kind === "rate_limited") {
-            pausedUntil = Date.now() + (error.retryAfterSeconds ?? 1) * 1000;
+            pacing.pauseFor(error.retryAfterSeconds ?? 1);
             continue;
           }
           if (error instanceof TelegramError && error.kind === "rejected" && asHtml) {
@@ -158,11 +155,9 @@ export function telegramChannel(options: TelegramChannelOptions) {
       }
       options.onProblem("A card on Telegram couldn't be updated; the window shows how it ended.");
     });
-    edits.set(messageId, entry);
-    void entry.chain.then(() => {
-      if (edits.get(messageId)?.latest === mine) edits.delete(messageId);
-    });
-  }
+    return (chatId: number, messageId: number, text: string, editing: { readonly html?: boolean; readonly buttons?: readonly (readonly InlineButton[])[] } = {}): void =>
+      void inOrder(messageId, { chatId, text, html: editing.html === true, ...(editing.buttons ? { buttons: editing.buttons } : {}) });
+  })();
 
   /** Sends what's waiting in the outbox, oldest first, one at a time. */
   function flush(): Promise<void> {
@@ -183,14 +178,7 @@ export function telegramChannel(options: TelegramChannelOptions) {
 
   /** `tail`: plain text under the last part (a receipt), never read as Markdown, so a name like `_draft_.md` stays whole. */
   async function queue(chatId: number, markdown: string, delivery?: Delivery, tail?: string): Promise<void> {
-    const parts = [...splitReply(markdown)];
-    if (tail) {
-      const last = parts.at(-1);
-      const html = plainHtml(tail);
-      if (last && last.html.length + html.length + 2 <= 4_000) parts[parts.length - 1] = { html: `${last.html}\n\n${html}`, plain: `${last.plain}\n\n${tail}` };
-      else parts.push({ html, plain: tail });
-    }
-    for (const part of parts) await state.queue({ id: randomBytes(9).toString("base64url"), chatId, html: part.html, plain: part.plain, ...(delivery?.silent ? { silent: true } : {}) } satisfies Outgoing);
+    for (const part of replyWithTail(markdown, tail)) await state.queue({ id: randomBytes(9).toString("base64url"), chatId, html: part.html, plain: part.plain, ...(delivery?.silent ? { silent: true } : {}) } satisfies Outgoing);
     await flush();
   }
 
@@ -232,236 +220,140 @@ export function telegramChannel(options: TelegramChannelOptions) {
       return;
     }
     if (!isOwner(message.from, message.chat.id)) return; // A stranger: ignored, without a word.
-    // Anything but text (a voice note, a picture, a sticker, a video with a caption) gets a word back, never silence,
-    // and a caption alone is never passed on as if it were the whole message (the Telegram review).
-    if (message.text === undefined) {
-      await tell(message.voice ? "Voice notes aren't supported yet; please type it." : "Only text messages are supported yet; for a file, put it in hubnx Agent's folder on the computer, or paste its text.");
+    const files = filesNamedBy(message);
+    // Anything that is neither words nor a photo or a file (a voice note, a sticker, a video with a caption) gets a word
+    // back, never silence, and a caption alone is never passed on as if it were the whole message (the Telegram review).
+    if (message.text === undefined && files.length === 0) {
+      await notice(message.chat.id, notReadLine(message));
       return;
     }
-    const text = message.text;
-    if (text.trim() === "") return;
-    if (text.startsWith("/start")) return; // The pairing link, sent again: nothing to do.
+    // A photo's or a file's words are its caption, which may be empty.
+    const text = message.text ?? message.caption ?? "";
+    if (message.text !== undefined && text.trim() === "") return;
+    if (message.text?.startsWith("/start")) return; // The pairing link, sent again: nothing to do.
     // "Typing" while hubnx Agent works, not while it waits for the person's tap.
-    const typing = setInterval(() => void (waiting.size === 0 ? api.sendTyping(message.chat.id).catch(() => undefined) : undefined), typingEveryMs);
+    const typing = setInterval(() => void (cards.waitingCount() === 0 ? api.sendTyping(message.chat.id).catch(() => undefined) : undefined), typingEveryMs);
+    const stopTyping = () => clearInterval(typing);
     void api.sendTyping(message.chat.id).catch(() => undefined);
-    // A forwarded message is someone else's words (or an inline bot's): outside content, never the person's instruction.
-    const origin = message.forward_origin;
-    const from = origin ? (origin.sender_user ? [origin.sender_user.first_name, origin.sender_user.username ? `@${origin.sender_user.username}` : ""].filter(Boolean).join(" ") : origin.sender_user_name ?? origin.chat?.title ?? origin.sender_chat?.title ?? "someone") : null;
-    const outsideContent = from !== null ? `a message forwarded from ${from}` : message.via_bot ? `a message from the bot @${message.via_bot.username ?? "unknown"}` : null;
-    const shown = outsideContent ? `[The person forwarded ${outsideContent.replace(/^a message /, "a message ")}:] ${text}` : update.edited_message ? `[The person edited an earlier message to:] ${text}` : text;
-    return { turn: options.onMessage({ content: [{ type: "text", text: shown }], sentAt: new Date((message.edit_date ?? message.date) * 1000), edited: update.edited_message !== undefined, outsideContent }).finally(() => clearInterval(typing)) };
+    try {
+      // A forwarded message is someone else's words (or an inline bot's): outside content, never the person's instruction.
+      const origin = message.forward_origin;
+      const from = origin ? (origin.sender_user ? [origin.sender_user.first_name, origin.sender_user.username ? `@${origin.sender_user.username}` : ""].filter(Boolean).join(" ") : origin.sender_user_name ?? origin.chat?.title ?? origin.sender_chat?.title ?? "someone") : null;
+      const outsideContent = from !== null ? `a message forwarded from ${from}` : message.via_bot ? `a message from the bot @${message.via_bot.username ?? "unknown"}` : null;
+      const edited = update.edited_message !== undefined;
+      // What isn't read gets a word back, never silence; the words (a caption, a forwarded text) still go on. A file is
+      // read only when the person sends it as theirs: not inside a forwarded message, and not again when its message is edited.
+      const lines: string[] = [];
+      let read: FilesRead = noFiles;
+      if (files.length > 0) {
+        if (from !== null) lines.push(forwardedFilesNotRead);
+        else if (message.via_bot) lines.push(viaBotFilesNotRead);
+        else if (edited) {
+          if (text.trim() === "") lines.push(editedFilesNotRead);
+        } else read = await readFilesOf(files);
+      }
+      if (read.refusal) lines.push(read.refusal);
+      if (read.notKept) lines.push(read.notKept);
+      // A file that couldn't be read would fail the same way at the next start: the message is handled now, whatever its turn comes to.
+      if (read.readFailed) await state.markHandled(update.update_id);
+      for (const line of lines) await notice(message.chat.id, line);
+      // Nothing left to answer: no words, and every file was refused.
+      if (text.trim() === "" && read.parts.length === 0) {
+        stopTyping();
+        return;
+      }
+      const shown = outsideContent ? `[The person forwarded ${outsideContent}:] ${text}` : edited ? `[The person edited an earlier message to:] ${text}` : text;
+      const first = outsideContent ? forwardedPart(shown, outsideContent) : firstPartOf(shown, read);
+      return { turn: options.onMessage({ content: [first, ...read.parts], sentAt: new Date((message.edit_date ?? message.date) * 1000), edited, outsideContent: outsideContent ?? read.outsideContent }).finally(stopTyping) };
+    } catch (error) {
+      stopTyping();
+      throw error;
+    }
+  }
+
+  /**
+   * A message's files: read for the AI, refused by what Telegram says of them before any download, and kept in the files
+   * folder. A download that fails is logged by step and kind only: its address carries the bot's token, which nothing may record.
+   */
+  function readFilesOf(files: readonly NamedFile[]): Promise<FilesRead> {
+    const claimed: ClaimedFile[] = files.map((file) => ({
+      name: file.name,
+      mediaType: file.mediaType,
+      size: file.size,
+      fetchBytes: async () => {
+        try {
+          return await api.downloadFile(await api.getFile(file.fileId), attachmentLimits.fileBytes);
+        } catch (error) {
+          console.error(`surehand_telegram_download_failed: ${error instanceof TelegramError ? `${error.method} ${error.kind}` : "failed"}`);
+          throw error;
+        }
+      },
+    }));
+    return readAndKeepFiles(claimed, { reading: { oversizePicture: "send_as_photo" }, where: options.attachments, at: now() });
+  }
+
+  /** Tells the person a line as written, on their chat: a file's name in it, such as `_draft_.md`, is never read as Markdown. */
+  async function notice(chatId: number, line: string): Promise<void> {
+    await state.queue({ id: randomBytes(9).toString("base64url"), chatId, html: plainHtml(line), plain: line } satisfies Outgoing);
+    await flush();
   }
 
   async function tryPairing(from: TelegramUser, chatId: number, text: string): Promise<void> {
-    const pairing = await state.pairing();
-    if (!pairing || Date.parse(pairing.expiresAt) < now().getTime()) return;
     const sent = /^\/start\s+([A-Za-z0-9_-]{1,64})$/.exec(text.trim())?.[1];
-    if (sent !== pairing.code) {
-      // Wrong codes are counted: past a few, the code is spent, and a new one has to be made on the computer.
-      if (sent !== undefined) await state.setPairing(pairing.wrongTries + 1 >= wrongCodesAllowed ? null : { ...pairing, wrongTries: pairing.wrongTries + 1 });
-      return;
-    }
+    const attempt = tryPairingCode(await state.pairing(), sent, now());
+    // Wrong codes are counted: past a few, the code is spent, and a new one has to be made on the computer.
+    if (attempt.kind === "wrong") await state.setPairing(attempt.remaining);
+    if (attempt.kind !== "paired") return;
     owner = { userId: from.id, chatId, pairedAt: now().toISOString(), botName: bot?.username ?? "" };
     await state.setOwner(owner);
     await state.setPairing(null);
     await tell("Paired: this chat is now your hubnx Agent. Only you can talk to it here.");
   }
 
-  /** The person answered this card in the window: it ends here with their answer, its buttons gone. */
-  function answeredElsewhere(askId: string, answer: PersonAnswer, on: string): void {
-    const callBeingSent = sendingCall.get(askId);
-    if (callBeingSent !== undefined) answeredWhileSending.set(askId, { callId: callBeingSent, answer, on, outcome: null });
-    for (const [cardId, card] of waiting) {
-      if (card.askId !== askId) continue;
-      waiting.delete(cardId);
-      const outcome = answered(answer);
-      if (outcome.kind === "running") settling.set(card.card.callId, { chatId: card.chatId, messageId: card.messageId, card: card.card, running: true, answeredOn: on });
-      card.resolve(answer);
-      editCard(card.chatId, card.messageId, ended(card.card, outcome, on));
-    }
-  }
-
-  /** An "Ask me again" button for this call, by a fresh short token; only the newest few are kept. `words`: the card without it, once asked. */
-  function askAgainButton(callId: string, words: string): InlineButton {
-    const token = randomBytes(9).toString("base64url");
-    askAgainTokens.set(token, callId);
-    askAgainCards.set(token, words);
-    for (const old of [...askAgainTokens.keys()].slice(0, Math.max(0, askAgainTokens.size - 50))) {
-      askAgainTokens.delete(old);
-      askAgainCards.delete(old);
-    }
-    return { text: "Ask me again", callback_data: `g1:${token}` };
-  }
-
+  /** A tap on a card's button (the one sender check has passed): the shared rules judge it, and Telegram says what came of it. */
   async function handleTap(callbackId: string, data: string, chatId: number, messageId: number): Promise<void> {
-    if (data.startsWith("g1:")) {
-      const token = data.slice(3);
-      const callId = askAgainTokens.get(token);
-      if (!callId || !options.onAskAgain) {
-        await api.answerCallback(callbackId, "This card has expired.").catch(() => undefined);
-        return;
-      }
-      await api.answerCallback(callbackId, "Asking again").catch(() => undefined);
-      // The token is spent, and the old card loses its button, only once a fresh card is asked: a busy hubnx Agent
-      // leaves the button working (step 3's review, telegram 8).
-      void options
-        .onAskAgain(callId)
-        .then((asked) => {
-          if (asked !== "asked") return;
-          askAgainTokens.delete(token);
-          const card = askAgainCards.get(token);
-          askAgainCards.delete(token);
-          if (card) editCard(chatId, messageId, card);
-        })
-        .catch((error: unknown) => options.onProblem(`Couldn't ask again: ${error instanceof Error ? error.message : String(error)}`));
-      return;
-    }
-    const [version, cardId, letter] = data.split(":");
-    const card = version === "a1" && cardId ? waiting.get(cardId) : undefined;
-    if (!card || card.chatId !== chatId || card.messageId !== messageId) {
-      // Only the tap is answered: the message keeps how it ended ("· answered in the app"), never overwritten (telegram 10).
-      await api.answerCallback(callbackId, "This card has expired.").catch(() => undefined);
-      return;
-    }
-    if (!letter || !card.offered.has(letter)) {
-      await api.answerCallback(callbackId, "That isn't one of this card's choices.").catch(() => undefined);
-      return;
-    }
-    if (letter === choiceLetters.show_all) {
-      await api.answerCallback(callbackId, "Sending all of it").catch(() => undefined);
-      // Sent apart from the updates, so a /stop or another tap isn't held behind it (telegram 7).
-      void showAll(cardId!, card).catch((error: unknown) => options.onProblem(`A card's whole text couldn't be sent to Telegram: ${error instanceof Error ? error.message : String(error)}`));
-      return;
-    }
-    // The first answer wins: the card is taken from the waiting list before anything else, and its edit is asked
-    // before the answer goes on, so what came of it can never be overwritten by "working on it" (telegram 5).
-    waiting.delete(cardId!);
-    const answer: PersonAnswer = letter === "y" ? "yes_once" : letter === "a" ? "yes_always" : "no";
-    const outcome = answered(answer);
-    const answeredOn = card.shownElsewhere ? channelName : null;
-    if (outcome.kind === "running") settling.set(card.card.callId, { chatId, messageId, card: card.card, running: true, answeredOn });
-    editCard(chatId, messageId, ended(card.card, outcome, answeredOn));
-    card.resolve(answer);
-    await api.answerCallback(callbackId, answer === "no" ? card.card.no : card.card.yes).catch(() => undefined);
+    const pressed = cards.press(data, { chatId, messageId });
+    await api.answerCallback(callbackId, pressed.said).catch(() => undefined);
   }
 
-  /**
-   * The whole of a card cut short, in messages of its own split where the text breaks, then its yes: nothing is
-   * approved unread. A card that ended meanwhile (answered elsewhere, past its deadline, hubnx Agent closing) gets nothing
-   * more and no buttons back (telegram 1); past `mostParts` the rest is the window's to show, and Telegram keeps only
-   * the no (telegram 7).
-   */
-  async function showAll(cardId: string, card: NonNullable<ReturnType<typeof waiting.get>>): Promise<void> {
-    const parts = textParts(card.card.content ?? "", longestCardContent);
-    const stillWaiting = () => waiting.get(cardId)?.messageId === card.messageId && !closingNow && !stopping.signal.aborted;
-    for (const part of parts.slice(0, mostParts)) {
-      if (!stillWaiting()) return;
-      await sendNow(card.chatId, `<pre>${plainHtml(part)}</pre>`, part);
+  /** A card's lines as Telegram's HTML. */
+  function cardHtml(lines: readonly CardLine[]): string {
+    return lines.map(lineHtml).join("\n\n");
+  }
+  function lineHtml(line: CardLine): string {
+    switch (line.kind) {
+      case "title":
+        return `<b>${plainHtml(line.text)}</b>`;
+      case "values":
+        return valuesHtml(line.text);
+      case "plain":
+        return plainHtml(line.text);
+      case "warning":
+        return `⚠ ${plainHtml(line.text)}`;
+      case "code":
+        return `<pre>${plainHtml(line.text)}</pre>`;
+      case "recipient":
+        return `To: <b>${plainHtml(line.address)}</b>`;
+      case "item":
+        return `${line.number}. <b>${plainHtml(line.summary)}</b>${line.lead ? `\n${plainHtml(line.lead)}` : ""}${line.content ? `\n<pre>${plainHtml(line.content)}</pre>` : ""}${line.facts ? `\n${plainHtml(line.facts)}` : ""}`;
     }
-    if (!stillWaiting()) return;
-    if (parts.length > mostParts) {
-      await sendNow(card.chatId, plainHtml(tooLongForTelegram), tooLongForTelegram);
-      return;
-    }
-    const current = waiting.get(cardId)!;
-    waiting.set(cardId, { ...current, offered: new Set(current.answers.flat().map((button) => button.callback_data.split(":")[2] ?? "")) });
-    editCard(card.chatId, card.messageId, current.whole, { html: true, buttons: current.answers });
   }
 
   /** Asks the person on their private chat, with buttons; resolves with their tap, or "no" when the ask is withdrawn. */
-  const askPerson = async (card: AskedCard, signal: AbortSignal, asking?: Asking): Promise<PersonAnswer> => {
-    if (closingNow || stopping.signal.aborted) throw new Error("hubnx Agent is closing, so nobody can be asked");
-    if (!owner) throw new Error("Telegram isn't paired with anyone yet, so nobody can be asked");
-    const cardId = randomBytes(16).toString("base64url");
-    const fixed = cardLines(card);
-    const lines = [`<b>${plainHtml(card.summary)}</b>`, ...(card.lead ? [valuesHtml(card.lead)] : [])];
-    // A batch: each item as its own card would say it; picking some needs the window (v1-step5.md › 5b).
-    // Each item whole, or (one too long for a message) the batch answered on the computer: never a yes over text the
-    // person wasn't shown (step 5's review, S3).
-    const batchTooLong = (card.batch ?? []).some((item) => item.content !== null && Array.from(item.content).length > longestBatchItem);
-    for (const [index, item] of (card.batch ?? []).entries()) lines.push(`${index + 1}. <b>${plainHtml(item.summary)}</b>${item.lead ? `\n${plainHtml(item.lead)}` : ""}${item.content && !batchTooLong ? `\n<pre>${plainHtml(item.content)}</pre>` : ""}${item.facts.length > 0 ? `\n${plainHtml(item.facts.join(" · "))}` : ""}`);
-    if (card.batch) lines.push(batchTooLong ? "Some of these are too long to show here: read and answer them in hubnx Agent on your computer." : "To send only some of them, use hubnx Agent on your computer.");
-    // Too long to show whole on the card: its start, and "Show all" before a yes is offered (the roadmap's debt row).
-    const cut = card.content !== null && Array.from(card.content).length > longestCardContent;
-    if (card.content) lines.push(`<pre>${plainHtml(cut ? `${Array.from(card.content).slice(0, longestCardContent).join("")}…` : card.content)}</pre>`);
-    // Where the card says how it's read: its start for now, and once sent whole, where the rest is (telegram 12).
-    const cutAt = lines.length;
-    if (cut) lines.push("This is its start: Show all sends the rest, then you can say yes.");
-    // No To line where the title already names the one recipient, or a fact lists them (decision 5).
-    if (card.recipient && !card.summary.includes(card.recipient) && !fixed.facts.some((fact) => fact.startsWith("To: "))) lines.push(`To: <b>${plainHtml(card.recipient)}</b>`);
-    if (fixed.facts.length > 0) lines.push(valuesHtml(fixed.facts.join(" · ")));
-    if (fixed.warning) lines.push(`⚠ ${plainHtml(fixed.warning)}`);
-    if (fixed.source) lines.push(plainHtml(fixed.source));
-    lines.push(plainHtml(fixed.deadline));
-    // Settings live on the computer: the card says where, since Telegram can't open them.
-    if (card.changeSetting === "monthly_cap") lines.push("The cap can be changed in hubnx Agent's Settings on your computer.");
-    // Editing the text or saving a draft needs the window (v1-step5.md › 5b): said, so the person knows they can.
-    if (card.editable || card.offerDraft) lines.push("To edit it or save it as a draft, use hubnx Agent on your computer.");
-    const answers: InlineButton[][] = [[{ text: card.yes, callback_data: `a1:${cardId}:${choiceLetters.yes_once}` }, { text: card.no, callback_data: `a1:${cardId}:${choiceLetters.no}` }]];
-    if (card.offerAlways) answers.push([{ text: card.offerAlways, callback_data: `a1:${cardId}:${choiceLetters.yes_always}` }]);
-    const buttons: InlineButton[][] = batchTooLong ? [[{ text: card.no, callback_data: `a1:${cardId}:${choiceLetters.no}` }]] : cut ? [[{ text: "Show all", callback_data: `a1:${cardId}:${choiceLetters.show_all}` }, { text: card.no, callback_data: `a1:${cardId}:${choiceLetters.no}` }]] : answers;
-    const offered = new Set(buttons.flat().map((button) => button.callback_data.split(":")[2] ?? ""));
-    const html = lines.join("\n\n");
-    const whole = cut ? [...lines.slice(0, cutAt), "Its whole text is in the messages below.", ...lines.slice(cutAt + 1)].join("\n\n") : html;
-    const askId = asking?.askId ?? cardId;
-    let messageId: number;
-    sendingCall.set(askId, card.callId);
-    try {
-      messageId = await sendNow(owner.chatId, html, htmlToPlain(html), { buttons, ...(asking?.silent ? { silent: true } : {}) });
-    } catch (error) {
-      // Not shown: no answer from elsewhere is kept for it (telegram 11).
-      answeredWhileSending.delete(askId);
-      settledWhileSending.delete(card.callId);
-      throw error;
-    } finally {
-      sendingCall.delete(askId);
-    }
-    const before = answeredWhileSending.get(askId);
-    answeredWhileSending.delete(askId);
-    if (before) {
-      const outcome = before.outcome ?? answered(before.answer);
-      if (outcome.kind === "running") settling.set(card.callId, { chatId: owner.chatId, messageId, card, running: true, answeredOn: before.on });
-      editCard(owner.chatId, messageId, ended(card, outcome, before.on));
-      return before.answer;
-    }
-    return new Promise<PersonAnswer>((resolve) => {
-      const done = (answer: PersonAnswer) => {
-        signal.removeEventListener("abort", withdraw);
-        resolve(answer);
+  const askPerson = (card: AskedCard, signal: AbortSignal, asking?: Asking): Promise<PersonAnswer> =>
+    cards.ask(card, signal, asking, (cardId) => {
+      const to = owner;
+      if (!to) throw new Error("Telegram isn't paired with anyone yet, so nobody can be asked");
+      const layout = cardLayout(card, { longestContent: longestCardContent, longestBatchItem });
+      const buttons = (rows: readonly (readonly ChoiceButton[])[]): InlineButton[][] => rows.map((row) => row.map((button) => ({ text: button.text, callback_data: choiceData(cardId, button.choice) })));
+      const html = cardHtml(layout.lines);
+      return {
+        offered: choicesOf(layout.rows),
+        whole: { text: cardHtml(layout.linesOnceWhole), formatted: true, buttons: buttons(layout.rowsOnceWhole) },
+        wholeOffered: choicesOf(layout.rowsOnceWhole),
+        send: async () => ({ chatId: to.chatId, messageId: await sendNow(to.chatId, html, htmlToPlain(html), { buttons: buttons(layout.rows), ...(asking?.silent ? { silent: true } : {}) }) }),
       };
-      const withdraw = () => {
-        if (!waiting.delete(cardId)) return;
-        // Withdrawn by its turn: a stop, or its deadline (then `settleCard` says "no answer by …").
-        editCard(owner!.chatId, messageId, ended(card, closingNow ? { kind: "closed" } : { kind: "withdrawn" }, null));
-        settling.set(card.callId, { chatId: owner!.chatId, messageId, card, running: false, answeredOn: null });
-        const settled = settledWhileSending.get(card.callId);
-        settledWhileSending.delete(card.callId);
-        if (settled) settle(card.callId, settled);
-        done("no");
-      };
-      waiting.set(cardId, { offered, chatId: owner!.chatId, messageId, card, askId, shownElsewhere: (asking?.alsoAskedOn.length ?? 0) > 0, whole, answers, resolve: done });
-      signal.addEventListener("abort", withdraw, { once: true });
-      if (signal.aborted) withdraw();
-      settledWhileSending.delete(card.callId);
     });
-  };
-
-  /** The card's last words: what came of it once answered or withdrawn. */
-  function settle(callId: string, outcome: CardOutcome): void {
-    const card = settling.get(callId);
-    if (!card) {
-      // What came of a card still being sent: kept for it, found by its tool call.
-      const early = [...answeredWhileSending].find(([, kept]) => kept.callId === callId);
-      if (early) answeredWhileSending.set(early[0], { ...early[1], outcome });
-      else if ([...sendingCall.values()].includes(callId)) settledWhileSending.set(callId, outcome);
-      return;
-    }
-    settling.delete(callId);
-    // No answer came: the card can be asked again from here, as in the window, where it can be at all (telegram 9).
-    const words = ended(card.card, outcome, card.answeredOn);
-    const again = outcome.kind === "no_answer" && options.onAskAgain && card.card.askAgain === true ? askAgainButton(callId, words) : null;
-    editCard(card.chatId, card.messageId, words, again ? { buttons: [[again]] } : {});
-  }
 
   async function poll(): Promise<void> {
     let backoff = 1_000;
@@ -550,13 +442,11 @@ export function telegramChannel(options: TelegramChannelOptions) {
       if (shown !== name) await api.setMyName(name);
     },
     askPerson,
-    canAsk: () => owner !== null && !closingNow && !stopping.signal.aborted,
-    answeredElsewhere,
+    canAsk: () => owner !== null && cards.canAsk(),
+    answeredElsewhere: cards.answeredElsewhere,
     tell,
-    closing(): void {
-      closingNow = true;
-    },
-    settleCard: settle,
+    closing: cards.closing,
+    settleCard: cards.settle,
     /** Starts the channel: checks the token (a refusal said in plain words), picks up what a crash left, and polls. */
     async start(): Promise<void> {
       bot = await api.getMe().catch((error: unknown) => {
@@ -578,21 +468,11 @@ export function telegramChannel(options: TelegramChannelOptions) {
       return { link: `https://t.me/${bot.username}?start=${pairing.code}`, expiresAt: pairing.expiresAt };
     },
     paired: () => owner,
-    /** How late a message is, for answering with its age said; null when it isn't. */
-    lateBy: (sentAt: Date) => (now().getTime() - sentAt.getTime() > lateMs ? now().getTime() - sentAt.getTime() : null),
+    lateBy: (sentAt: Date) => lateBy(sentAt, now()),
     async stop(): Promise<void> {
       stopping.abort();
       // A card still waiting is withdrawn (its turn has been stopped first, so this isn't recorded as the person's no).
-      for (const [id, card] of waiting) {
-        waiting.delete(id);
-        editCard(card.chatId, card.messageId, ended(card.card, { kind: "closed" }, null));
-        card.resolve("no");
-      }
-      // Running when hubnx Agent closed: its result never came.
-      for (const [callId, card] of settling) {
-        settling.delete(callId);
-        if (card.running) editCard(card.chatId, card.messageId, ended(card.card, { kind: "may_have_run" }, card.answeredOn));
-      }
+      cards.stop();
       await polling;
       await handling;
       // A turn that ended before this was called starts its mark a few promise steps later: one turn of the event
@@ -607,8 +487,8 @@ export function telegramChannel(options: TelegramChannelOptions) {
 export type TelegramChannel = ReturnType<typeof telegramChannel>;
 
 /** The person's own bot as a channel of the running hubnx Agent (running/start.ts); `base` is for a stand-in's address. */
-export function telegramChannelMaker(options: { readonly dataFolder: string; readonly token: string; readonly onProblem: (text: string) => void; readonly base?: string }): ChannelMaker {
-  return (answer, askAgain) => telegramChannel({ api: telegramApi(options.token, options.base ? { base: options.base } : {}), state: telegramState(options.dataFolder), onMessage: answer, onAskAgain: askAgain, onProblem: options.onProblem });
+export function telegramChannelMaker(options: { readonly dataFolder: string; readonly token: string; readonly attachments: Omit<WhereToSave, "dataFolder">; readonly onProblem: (text: string) => void; readonly base?: string }): ChannelMaker {
+  return (answer, askAgain) => telegramChannel({ api: telegramApi(options.token, options.base ? { base: options.base } : {}), state: telegramState(options.dataFolder), attachments: { dataFolder: options.dataFolder, ...options.attachments }, onMessage: answer, onAskAgain: askAgain, onProblem: options.onProblem });
 }
 // Checked here, so a change that breaks the contract fails where it's made.
 telegramChannel satisfies (options: TelegramChannelOptions) => Channel;
@@ -616,25 +496,4 @@ telegramChannel satisfies (options: TelegramChannelOptions) => Channel;
 /** A card's text without its tags, and with what HTML escaped shown as itself (`a < b`, never `a &lt; b`). */
 function htmlToPlain(html: string): string {
   return html.replace(/<[^>]+>/g, "").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
-}
-
-/**
- * Text in parts of at most `size` characters, for messages Telegram takes whole, split where the text breaks: at a line
- * end, else a sentence end, else a space, a word cut only when one is longer than a part (v1-step3.md ›
- * Step 3's fresh review).
- */
-export function textParts(text: string, size: number): string[] {
-  const parts: string[] = [];
-  let rest = Array.from(text);
-  while (rest.length > size) {
-    const window = rest.slice(0, size).join("");
-    const at = [window.lastIndexOf("\n"), Math.max(window.lastIndexOf(". "), window.lastIndexOf("! "), window.lastIndexOf("? ")), window.lastIndexOf(" ")].find((index) => index > size / 4);
-    // A part that ends right where the text breaks is a whole part.
-    const cut = rest[size] === "\n" || rest[size] === " " ? size : at === undefined ? size : Array.from(window.slice(0, at + 1)).length;
-    parts.push(rest.slice(0, cut).join("").trimEnd());
-    rest = rest.slice(cut);
-    while (rest[0] === "\n" || rest[0] === " ") rest = rest.slice(1);
-  }
-  if (rest.length > 0) parts.push(rest.join(""));
-  return parts;
 }

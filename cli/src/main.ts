@@ -70,7 +70,8 @@ async function connectTelegram(): Promise<void> {
     throw new Error(telegramProblem(error));
   });
   await secrets.set(secretNames.telegramToken, token);
-  const channel = telegramChannel({ api, state: telegramState(dataFolder), onMessage: async () => "kept_for_restart" as const, onProblem: (text) => console.error(text) });
+  const { toolsFolder, timeZone } = (await readSettings(dataFolder)) ?? defaultSettings();
+  const channel = telegramChannel({ api, state: telegramState(dataFolder), attachments: { dataFolder, toolsFolder, timeZone }, onMessage: async () => "kept_for_restart" as const, onProblem: (text) => console.error(text) });
   await channel.start();
   if (channel.paired()) {
     console.log(`Connected @${bot.username}; it was already paired.`);
@@ -109,7 +110,7 @@ async function run(): Promise<void> {
   const token = await secrets.get(secretNames.telegramToken);
   if (!token) throw new Error('Telegram isn\'t set up yet: run "surehand telegram connect"');
   const onProblem = (text: string) => console.error(text);
-  const surehand = await startSurehand({ dataFolder, settings, credential: await credentialFor(settings, secrets), channels: [telegramChannelMaker({ dataFolder, token, onProblem })], onProblem });
+  const surehand = await startSurehand({ dataFolder, settings, credential: await credentialFor(settings, secrets), channels: [telegramChannelMaker({ dataFolder, token, attachments: { toolsFolder: settings.toolsFolder, timeZone: settings.timeZone }, onProblem })], onProblem });
   console.log("hubnx Agent is running. Message your bot on Telegram; press Ctrl-C here to stop.");
   await new Promise<void>((resolve) => {
     const stop = () => resolve();

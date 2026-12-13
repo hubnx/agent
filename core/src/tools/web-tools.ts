@@ -4,6 +4,7 @@
 // content, so a send after reading one asks.
 
 import type { SafeTool } from "../agent/guard.ts";
+import { originKindWords } from "../safety/gate.ts";
 import { addressProblem, fetchPage, linkWords, normalAddress, shortAddress } from "../web/fetch.ts";
 import { textOfPage } from "../web/page-text.ts";
 
@@ -30,12 +31,12 @@ export function webTools(): SafeTool[] {
         if (!context.addressesSeen.has(normalAddress(url)!)) throw new Error("hubnx Agent only opens web addresses that appeared in this conversation; ask the person to send this one if it's wanted");
         return { summary: `Open ${shortAddress(url)}`, undoable: true };
       },
-      // An address that came from an email, never from the person, opens only on a card (v1-step5.md › decision 2).
+      // An address that came from an email, a file or a forwarded message, never from the person, opens only on a card (v1-step5.md › decision 2).
       asksWhen: (input, context) => {
         const url = urlOf(input);
-        const sender = context.mail?.linkSender(url) ?? null;
-        // Where it goes and what it would hand over, in fixed words, before who sent it (decision 4).
-        return sender === null ? null : { summary: "Open a link from an email?", content: url, facts: [`${linkWords(url)} · came from ${sender}`], object: `the link ${shortAddress(url)}`, undoable: true };
+        const origin = context.provenance?.linkOrigin(url) ?? null;
+        // Where it goes and what it would hand over, in fixed words, before where it came from (decision 4).
+        return origin === null ? null : { summary: `Open a link from ${originKindWords[origin.kind]}?`, content: url, facts: [`${linkWords(url)} · came from ${origin.named}`], object: `the link ${shortAddress(url)}`, undoable: true };
       },
       bringsOutsideContent: (input) => `the page ${shortAddress(urlOf(input))}`,
       // A page's links can be followed: they're the page's, which the model fetched from a seen address.

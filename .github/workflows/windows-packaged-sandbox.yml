@@ -4,8 +4,8 @@
 #   then opened in the background, where its core process must report its sandbox ready;
 # - the Store's copy (the MSIX, test identity, test-signed): `--sandbox-self-test` run inside its package, where
 #   Windows redirects AppData, so the data folder's real place is tried too.
-# Each self-test runs a command and must find a decoy in the data folder refused. Started by hand only
-# (`gh workflow run windows-packaged-sandbox.yml`): the org's included minutes, shared with hubnx's own CI.
+# Each self-test runs a command and must find a decoy in the data folder refused. Started by hand only, in the public
+# repository (`gh workflow run windows-packaged-sandbox.yml -R hubnx/agent`).
 name: Windows packaged sandbox
 
 on:
@@ -20,6 +20,9 @@ defaults:
 
 jobs:
   packaged:
+    # In a public repository only, where GitHub's standard runners are free; a private copy's run is skipped, since
+    # the organization's private minutes are 2,000 a month and Windows counts twice.
+    if: github.event.repository.visibility == 'public'
     runs-on: windows-11-arm
     timeout-minutes: 40
     steps:

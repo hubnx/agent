@@ -2,8 +2,8 @@
 # identity (app/scripts/package.ts › storeIdentities), made on GitHub's Windows machine, since electron-builder makes an
 # MSIX only on Windows. Unsigned: the Store signs it on submission. It's put on a draft release of this repository,
 # `store-v<version>`, never published, for the submission by hand in Partner Center; a release's files don't count
-# against the organization's artifact storage, which is full. Started by hand only, on the release's commit
-# (`gh workflow run store-package.yml`): Windows minutes count twice against the free monthly minutes.
+# against the organization's artifact storage, which is full. Started by hand only, in the public repository once the
+# release's commit is there (`gh workflow run store-package.yml -R hubnx/agent`).
 name: Store package
 
 on:
@@ -14,6 +14,9 @@ permissions:
 
 jobs:
   store:
+    # In a public repository only, where GitHub's standard runners are free; a private copy's run is skipped, since
+    # the organization's private minutes are 2,000 a month and Windows counts twice.
+    if: github.event.repository.visibility == 'public'
     runs-on: windows-latest
     timeout-minutes: 45
     steps:

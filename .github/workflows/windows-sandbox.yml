@@ -1,8 +1,7 @@
 # Step 7's guarantees for commands on Windows (docs/decisions/v1-step7.md › Built in order, 2), on GitHub's free
 # Windows 11 runner (25H2, above MXC's floor): core/src/tools/windows-sandbox.test.ts through the same sandbox.ts the
 # agent uses, on this machine's arm64 Node, then on x64 Node under emulation, as hubnx Agent's Windows build is x64.
-# Started by hand only (`gh workflow run windows-sandbox.yml`): the minutes come from the org's included usage,
-# shared with hubnx's own CI.
+# Started by hand only, in the public repository (`gh workflow run windows-sandbox.yml -R hubnx/agent`).
 name: Windows sandbox
 
 on:
@@ -23,6 +22,9 @@ defaults:
 
 jobs:
   windows-sandbox:
+    # In a public repository only, where GitHub's standard runners are free; a private copy's run is skipped, since
+    # the organization's private minutes are 2,000 a month and Windows counts twice.
+    if: github.event.repository.visibility == 'public'
     runs-on: windows-11-arm
     timeout-minutes: 20
     steps:

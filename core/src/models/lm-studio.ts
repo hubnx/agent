@@ -14,16 +14,17 @@ const askedFor = 1_000;
 
 /**
  * An AI LM Studio has. `toolUse`: whether it was trained to call tools, which hubnx Agent needs to do anything; null when
- * an older LM Studio doesn't say. `loadedContext`: the context it's loaded with now, null when it isn't loaded (or not said).
+ * an older LM Studio doesn't say. `vision`: whether it reads pictures, null likewise. `loadedContext`: the context it's
+ * loaded with now, null when it isn't loaded (or not said).
  */
-export type LmStudioModel = { readonly model: string; readonly name: string; readonly toolUse: boolean | null; readonly loadedContext: number | null };
+export type LmStudioModel = { readonly model: string; readonly name: string; readonly toolUse: boolean | null; readonly vision: boolean | null; readonly loadedContext: number | null };
 
 type NativeModel = {
   readonly type?: string;
   readonly key?: string;
   readonly display_name?: string;
   readonly max_context_length?: number | null;
-  readonly capabilities?: { readonly trained_for_tool_use?: boolean };
+  readonly capabilities?: { readonly trained_for_tool_use?: boolean; readonly vision?: boolean };
   readonly loaded_instances?: readonly { readonly config?: { readonly context_length?: number } }[];
 };
 
@@ -38,7 +39,7 @@ export async function lmStudioModels(options: { readonly fetch?: typeof fetch } 
   const listed = await readJson(send, `${openAIBase}/models`);
   if (listed === null || !Array.isArray((listed as { data?: unknown }).data)) return null;
   // The OpenAI-compatible list says nothing but each id: an embedding model is known only by its name.
-  return ((listed as { data: readonly { id?: unknown }[] }).data).flatMap((each) => (typeof each.id === "string" && !/embed/i.test(each.id) ? [{ model: each.id, name: shortName(each.id), toolUse: null, loadedContext: null }] : []));
+  return ((listed as { data: readonly { id?: unknown }[] }).data).flatMap((each) => (typeof each.id === "string" && !/embed/i.test(each.id) ? [{ model: each.id, name: shortName(each.id), toolUse: null, vision: null, loadedContext: null }] : []));
 }
 
 /**
@@ -60,7 +61,8 @@ async function nativeModels(send: typeof fetch): Promise<readonly LmStudioModel[
     if (typeof each.max_context_length === "number" && each.max_context_length < contextTokensFor(each.key)) return [];
     const loaded = (each.loaded_instances ?? []).flatMap((instance) => (typeof instance.config?.context_length === "number" ? [instance.config.context_length] : []));
     const toolUse = each.capabilities?.trained_for_tool_use;
-    return [{ model: each.key, name: typeof each.display_name === "string" && each.display_name.trim() !== "" ? each.display_name : shortName(each.key), toolUse: typeof toolUse === "boolean" ? toolUse : null, loadedContext: loaded.length > 0 ? Math.max(...loaded) : null }];
+    const vision = each.capabilities?.vision;
+    return [{ model: each.key, name: typeof each.display_name === "string" && each.display_name.trim() !== "" ? each.display_name : shortName(each.key), toolUse: typeof toolUse === "boolean" ? toolUse : null, vision: typeof vision === "boolean" ? vision : null, loadedContext: loaded.length > 0 ? Math.max(...loaded) : null }];
   });
 }
 

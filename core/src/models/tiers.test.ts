@@ -46,9 +46,9 @@ describe("which AI from the company", () => {
 
 describe("OpenRouter's catalog", () => {
   it("reads each model's price per million tokens, and leaves out what it can't price", async () => {
-    const body = { data: [{ id: "openai/gpt-6.2-sol", name: "OpenAI: GPT-6.2 Sol", pricing: { prompt: "0.000002", completion: "0.00001" }, supported_parameters: ["tools"] }, { id: "nameless", pricing: { prompt: "0" } }] };
+    const body = { data: [{ id: "openai/gpt-6.2-sol", name: "OpenAI: GPT-6.2 Sol", pricing: { prompt: "0.000002", completion: "0.00001" }, supported_parameters: ["tools"], architecture: { input_modalities: ["text", "image"] } }, { id: "nameless", pricing: { prompt: "0" } }] };
     const catalog = await openRouterCatalog({ fetch: (async () => new Response(JSON.stringify(body))) as typeof fetch });
-    expect(catalog).toEqual([{ id: "openai/gpt-6.2-sol", name: "OpenAI: GPT-6.2 Sol", prices: { input: 2, output: 10, cacheRead: 2, cacheWrite: 2 }, tools: true }]);
+    expect(catalog).toEqual([{ id: "openai/gpt-6.2-sol", name: "OpenAI: GPT-6.2 Sol", prices: { input: 2, output: 10, cacheRead: 2, cacheWrite: 2 }, tools: true, images: true }]);
     expect(await openRouterCatalog({ fetch: (async () => Promise.reject(new Error("offline"))) as typeof fetch })).toBeNull();
   });
 });

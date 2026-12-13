@@ -66,7 +66,7 @@ export async function shootEverySize(
   await running.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(760, 820));
 }
 export const dataFolder = path.join(local, "app-data");
-const toolsFolder = path.join(local, "app-tools");
+export const toolsFolder = path.join(local, "app-tools");
 const run = promisify(execFile);
 
 /** The frontmost app's name, read with `lsappinfo`, which asks for no permission; null where it can't be read. */

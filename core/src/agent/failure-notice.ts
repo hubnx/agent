@@ -4,6 +4,7 @@
 // it still arrives when the model is what failed (docs/port/the-log.md).
 
 import { chatGptUsagePage } from "../models/chatgpt-sign-in.ts";
+import { cannotSeePicturesWords } from "../models/sees-pictures.ts";
 import type { LogEvent } from "./session-log.ts";
 import type { TurnOutcome } from "./turn.ts";
 
@@ -25,6 +26,7 @@ export function failureNotice(outcome: TurnOutcome, turnEvents: readonly LogEven
     case "stopped":
       return `Stopped, as you asked.${sofar || " Anything it had started may have partly happened."}`;
     case "failed": {
+      if (turnEvents.some((event) => event.type === "model_call_failed" && event.refusedPictures)) return cannotSeePicturesWords;
       const kind = outcome.error?.kind ?? "malformed_response";
       const message = outcome.error ? outcome.error.message.slice(outcome.error.provider.length + 2) : "";
       return `${failedWords(kind, provider, message)}${sofar}`;

@@ -6,6 +6,7 @@ import { appendFile, mkdir, open } from "node:fs/promises";
 import { join } from "node:path";
 import type { AskedCard } from "../../agent/guard.ts";
 import type { CardOutcome, Receipt } from "../channel.ts";
+import type { SavedAttachment } from "../saved-attachments.ts";
 
 /** A card as the window shows it: the asked card without the tool's inner name. */
 export type CardView = Omit<AskedCard, "tool">;
@@ -13,9 +14,10 @@ export type CardView = Omit<AskedCard, "tool">;
 export type ThreadEntry =
   /**
    * `via`: the channel it was said on when that wasn't the window ("Telegram"); null for the window's own.
-   * `receipt`: under a reply in a turn that acted.
+   * `receipt`: under a reply in a turn that acted. `attachments`: the files that came with the person's words, saved
+   * in the files folder: the window shows each as a chip that opens the file.
    */
-  | { readonly kind: "message"; readonly id: string; readonly at: string; readonly by: "person" | "surehand"; readonly text: string; readonly via: string | null; readonly receipt?: Receipt }
+  | { readonly kind: "message"; readonly id: string; readonly at: string; readonly by: "person" | "surehand"; readonly text: string; readonly via: string | null; readonly receipt?: Receipt; readonly attachments?: readonly SavedAttachment[] }
   /**
    * `ended` is null while the card waits for the person, then what came of it (it may change once more: running, then
    * done). `answeredOn`: the channel it was answered on, when it was shown on more than one.

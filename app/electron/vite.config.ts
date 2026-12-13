@@ -1,12 +1,14 @@
-// Builds the app's three Node parts (docs/decisions/v1-app.md › 1): the main process and its preload, both CommonJS
+// Builds the app's Node parts (docs/decisions/v1-app.md › 1): the main process and its preload, both CommonJS
 // (a sandboxed preload must be), and hubnx Agent's core, an ES module run in a utilityProcess with everything of ours
-// bundled in. `--mode main`, `--mode preload`, `--mode core`.
+// bundled in, and the core's PDF worker beside it (a thread of its own that the core can end: pdf.ts starts the file
+// next to it, `pdf-worker.mjs`). `--mode main`, `--mode preload`, `--mode core`, `--mode pdf-worker`.
 import { defineConfig } from "vite";
 
 const entries = {
   main: { entry: "electron/main.ts", file: "electron/main.cjs", format: "cjs" },
   preload: { entry: "electron/preload.ts", file: "electron/preload.cjs", format: "cjs" },
   core: { entry: "core/main.ts", file: "core/main.mjs", format: "es" },
+  "pdf-worker": { entry: "../core/src/channels/pdf-worker.ts", file: "core/pdf-worker.mjs", format: "es" },
 } as const;
 
 export default defineConfig(({ mode }) => {

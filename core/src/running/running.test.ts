@@ -4,13 +4,14 @@
 //   buttons; they tap yes; it's set up; they ask to run it now; the reminder arrives on Telegram.
 // - v1 step 1 (docs/decisions/v1-app.md › 6): one conversation across the window and Telegram, a schedule quiet at
 //   night, the menu bar's status line, one hubnx Agent per data folder.
-import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { ModelEvent, ModelProvider, Usage } from "../models/index.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { pngWithin } from "../channels/png.ts";
+import type { ModelEvent, ModelProvider, ModelRequest, Usage } from "../models/index.ts";
 import { checkFolders, startSandbox, stopSandbox } from "../tools/index.ts";
 import { appChannel, type AppChannel, type ThreadEntry, type WindowEvent } from "../channels/app/index.ts";
 import { cardOutcomeWords, type Channel, type ChannelMaker } from "../channels/channel.ts";
@@ -62,8 +63,8 @@ async function started(provider: ModelProvider, options: { readonly botToken?: s
   const events: WindowEvent[] = [];
   let window: AppChannel | null = null;
   const onProblem = (text: string) => problems.push(text);
-  const makers: ChannelMaker[] = [telegramChannelMaker({ dataFolder, token: options.botToken ?? token, onProblem, base: telegram.base })];
-  if (options.window) makers.unshift((answer) => (window = appChannel({ dataFolder, onMessage: answer, onEvent: (event) => events.push(event), onProblem })));
+  const makers: ChannelMaker[] = [telegramChannelMaker({ dataFolder, token: options.botToken ?? token, attachments: { toolsFolder: options.settings?.toolsFolder ?? join(root, "hubnx Agent"), timeZone: "UTC" }, onProblem, base: telegram.base })];
+  if (options.window) makers.unshift((answer) => (window = appChannel({ dataFolder, attachments: { toolsFolder: options.settings?.toolsFolder ?? join(root, "hubnx Agent"), timeZone: "UTC" }, onMessage: answer, onEvent: (event) => events.push(event), onProblem })));
   const surehand = await startSurehand({
     dataFolder,
     settings: { ...defaultSettings(), toolsFolder: join(root, "hubnx Agent"), timeZone: "UTC", ...options.settings },
@@ -179,6 +180,73 @@ describe.runIf(process.platform === "darwin")("hubnx Agent, running", () => {
     expect(log).toContain("Hi, phone here");
     // A window opened later reads the same thread.
     expect(said(await window!.thread())).toEqual(said(shown(events)));
+  }, 60_000);
+
+  it("takes a picture sent from the window to an AI that sees pictures, saves it in the files folder, and answers in the window (docs/decisions/0.3-features.md › 1)", async () => {
+    const requests: ModelRequest["messages"][] = [];
+    const provider: ModelProvider = {
+      displayName: "Scripted",
+      async *stream(request) {
+        requests.push(structuredClone(request.messages));
+        for (const event of reply("It's a receipt.")) yield event;
+      },
+    };
+    const { events, window } = await started(provider, { window: true, settings: { route: "anthropic", model: "claude-haiku-5-5" } });
+    const png = pngWithin({ width: 1, height: 1, rgba: Uint8Array.from([1, 2, 3, 255]) }, 2048).bytes;
+    await window!.say("What is this?", [{ name: "receipt.png", mediaType: "image/png", bytes: png }]);
+    const sent = requests[0]!.at(-1)!;
+    expect(sent.role === "user" && sent.content.map((part) => part.type)).toEqual(["text", "text", "text", "image"]);
+    expect(said(shown(events)).at(-1)).toBe("surehand: It's a receipt.");
+    const [day] = await readdir(join(root, "hubnx Agent", "From chats"));
+    expect(await readFile(join(root, "hubnx Agent", "From chats", day!, "receipt.png"))).toEqual(Buffer.from(png));
+  }, 60_000);
+
+  it("takes a photo from Telegram to an AI that sees pictures and keeps it; a download that fails leaves the bot's token and file address in no log, thread, receipt, memory file, message, error or request (docs/decisions/0.3-features.md › 1)", async () => {
+    const logged: string[] = [];
+    const spy = vi.spyOn(console, "error").mockImplementation((...lines: unknown[]) => void logged.push(lines.join(" ")));
+    try {
+      const requests: ModelRequest["messages"][] = [];
+      const provider: ModelProvider = {
+        displayName: "Scripted",
+        async *stream(request) {
+          requests.push(structuredClone(request.messages));
+          for (const event of reply("It's a receipt.")) yield event;
+        },
+      };
+      const { events, problems, dataFolder } = await started(provider, { window: true, settings: { route: "anthropic", model: "claude-haiku-5-5" } });
+      const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, ...Array.from({ length: 60 }, () => 7)]);
+      const photo = { width: 1280, height: 960, bytes: jpeg };
+      telegram.photo(person, [photo], { caption: "What is this?" });
+      await until(() => sentText("It's a receipt."));
+      const picture = requests[0]!.at(-1)!;
+      expect(picture.role === "user" && picture.content.map((part) => part.type)).toEqual(["text", "text", "text", "image"]);
+      const [day] = await readdir(join(root, "hubnx Agent", "From chats"));
+      expect((await readdir(join(root, "hubnx Agent", "From chats", day!))).length).toBe(1);
+      // A second photo whose download fails: the person is told, its caption still answered.
+      telegram.failNextDownload(500);
+      telegram.photo(person, [photo], { caption: "And this one?" });
+      await until(() => requests.length === 2 && telegram.sent.filter((message) => message.text.includes("It's a receipt.")).length === 2);
+      expect(sentText("couldn't be downloaded: try sending it again.")).toBe(true);
+      expect(logged).toContain("surehand_telegram_download_failed: downloadFile server");
+      // Every place anything is recorded or shown: the files under the data folder (log, thread, memory, inbox, outbox) and the files folder,
+      // what Telegram was sent, what the window showed, the problems, the errors logged and what the model was given.
+      const found: string[] = [];
+      for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
+        if (!entry.isFile()) continue;
+        const path = join(entry.parentPath, entry.name);
+        const bytes = await readFile(path);
+        if (bytes.includes(token) || bytes.includes("/file/bot")) found.push(path);
+      }
+      expect(found).toEqual([]);
+      expect((await readdir(join(dataFolder, "sessions"))).some((name) => name.startsWith("main-"))).toBe(true);
+      const shownElsewhere = JSON.stringify([telegram.sent, events, problems, logged, requests]);
+      expect(shownElsewhere).not.toContain(token);
+      expect(shownElsewhere).not.toContain("/file/bot");
+      // The address with the token did reach the one place it belongs: Telegram's file server.
+      expect(telegram.downloads.map((download) => download.address)).toEqual([`/file/bot${token}/photos/file_1.jpg`, `/file/bot${token}/photos/file_2.jpg`]);
+    } finally {
+      spy.mockRestore();
+    }
   }, 60_000);
 
   it("asks the window's card in the window, and quietly on Telegram too; an answer in the window ends both; the menu bar's line says what's going on", async () => {

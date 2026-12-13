@@ -3,9 +3,16 @@
 // (cost.ts), never from here.
 import type { TokenPrices } from "./prices.ts";
 
-export type CatalogModel = { readonly id: string; readonly name: string; readonly prices: TokenPrices; readonly tools: boolean };
+export type CatalogModel = {
+  readonly id: string;
+  readonly name: string;
+  readonly prices: TokenPrices;
+  readonly tools: boolean;
+  /** Whether it takes pictures as input; null when the catalog doesn't say. */
+  readonly images: boolean | null;
+};
 
-type WireModel = { id?: unknown; name?: unknown; pricing?: { prompt?: unknown; completion?: unknown; input_cache_read?: unknown; input_cache_write?: unknown }; supported_parameters?: unknown };
+type WireModel = { id?: unknown; name?: unknown; pricing?: { prompt?: unknown; completion?: unknown; input_cache_read?: unknown; input_cache_write?: unknown }; supported_parameters?: unknown; architecture?: { input_modalities?: unknown } };
 
 const perMillion = (value: unknown): number | null => {
   const each = typeof value === "string" ? Number(value) : typeof value === "number" ? value : Number.NaN;
@@ -25,7 +32,7 @@ export async function openRouterCatalog(options: { readonly fetch?: typeof fetch
       if (typeof model.id !== "string" || typeof model.name !== "string" || input === null || output === null) return [];
       // A cache price the catalog doesn't give is the plain input price: the estimate may run high, never low.
       const prices: TokenPrices = { input, output, cacheRead: perMillion(model.pricing?.input_cache_read) ?? input, cacheWrite: perMillion(model.pricing?.input_cache_write) ?? input };
-      return [{ id: model.id, name: model.name, prices, tools: Array.isArray(model.supported_parameters) && model.supported_parameters.includes("tools") }];
+      return [{ id: model.id, name: model.name, prices, tools: Array.isArray(model.supported_parameters) && model.supported_parameters.includes("tools"), images: Array.isArray(model.architecture?.input_modalities) ? model.architecture.input_modalities.includes("image") : null }];
     });
   } catch {
     return null;

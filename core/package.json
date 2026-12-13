@@ -15,6 +15,9 @@
     "./calendar": "./src/calendar/index.ts",
     "./channels": "./src/channels/index.ts",
     "./channels/app": "./src/channels/app/index.ts",
+    "./channels/attachment-rules": "./src/channels/attachment-rules.ts",
+    "./channels/discord": "./src/channels/discord/index.ts",
+    "./channels/saved-attachments": "./src/channels/saved-attachments.ts",
     "./channels/telegram": "./src/channels/telegram/index.ts",
     "./email": "./src/email/index.ts",
     "./email/providers": "./src/email/providers.ts",
@@ -26,8 +29,10 @@
     "./schedules": "./src/schedules/index.ts",
     "./storage": "./src/storage/index.ts",
     "./testing/chatgpt": "./src/imports/testing/chatgpt-fixture.ts",
+    "./testing/discord": "./src/channels/discord/stand-in.ts",
     "./testing/hermes": "./src/imports/testing/hermes-fixture.ts",
     "./testing/openclaw": "./src/imports/testing/openclaw-fixture.ts",
+    "./testing/pdf": "./src/channels/testing/pdf-fixture.ts",
     "./testing/telegram": "./src/channels/telegram/stand-in.ts",
     "./tools": "./src/tools/index.ts"
   },
@@ -56,6 +61,7 @@
     "parse5": "7.3.0",
     "parse5-htmlparser2-tree-adapter": "7.1.0",
     "tsdav": "2.5.0",
+    "unpdf": "3.0.0",
     "yaml": "2.9.1",
     "yauzl": "3.4.0"
   }

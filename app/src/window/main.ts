@@ -2,12 +2,14 @@
 // line saying what's working with its Stop, the message box, and notices. Everything goes through `window.surehand`
 // (electron/preload.ts); the page holds no port, key or file.
 import type { ThreadEntry } from "@surehand/core/channels/app";
+import type { SavedAttachment } from "@surehand/core/channels";
 import type { Status } from "@surehand/core/running";
 import { clockTime, useClockStyle } from "@surehand/core/schedules";
 import iconUrl from "../../brand/icon.svg";
 import type { AppPreferences, CoreState, Meter, SurehandBridge } from "../shared/protocol.ts";
 import { statusLine } from "../shared/status-line.ts";
 import { words } from "../shared/words.ts";
+import { attachmentTray, savedChips } from "./attachment-view.ts";
 import { cardView } from "./card-view.ts";
 import { emptyWindow } from "./empty-view.ts";
 import { logView } from "./log-view.ts";
@@ -39,6 +41,7 @@ const working = required<HTMLElement>("#working");
 const workingText = required<HTMLElement>("#working-text");
 const message = required<HTMLTextAreaElement>("#message");
 const send = required<HTMLButtonElement>("#send");
+const attach = required<HTMLButtonElement>("#attach");
 
 let state: CoreState = { kind: "starting" };
 let status: Status = { kind: "idle" };
@@ -56,6 +59,16 @@ send.textContent = words.window.send;
 required<HTMLButtonElement>("#stop").textContent = words.window.stop;
 const meter = required<HTMLElement>("#meter");
 const composerBar = required<HTMLElement>(".composer-bar");
+// Pictures and files with the message: the paperclip, paste and drop. Only while there is a box to send from.
+const attachments = attachmentTray({
+  surehand,
+  list: required<HTMLUListElement>("#attached"),
+  attach,
+  box: message,
+  dropTarget: composerBar,
+  allowed: () => state.kind === "running" && !composerBar.hidden,
+  say: (line) => (line === null ? closeNotice("files") : notice("files", line, [button(words.window.dismiss, () => closeNotice("files"))])),
+});
 // Download progress for "Choose your AI", passed on from the core's `pull` events.
 // One per place showing a download, replaced as it's shown again: each knows the model it's for (app finding 12).
 const pullListeners = new Map<string, (model: string, completed: number, total: number) => void>();
@@ -114,6 +127,10 @@ function jumpTo(at: string): void {
 }
 function openLink(url: string): void {
   void surehand.app({ method: "open_link", url });
+}
+/** A saved file's chip pressed: the main process opens a picture or a PDF and shows any other kind in its folder, or says why not. */
+function openAttachment(file: SavedAttachment): void {
+  void surehand.app({ method: "open_attachment", savedPath: file.savedPath, sha256: file.sha256 }).catch((error: unknown) => notice("files", error instanceof Error ? error.message : String(error), [button(words.window.dismiss, () => closeNotice("files"))]));
 }
 
 /** Said in a notice at the top, with its own way to close it. */
@@ -189,7 +206,14 @@ function entryView(entry: ThreadEntry): HTMLElement {
     "div",
     { className: `message ${entry.by}`, title: new Date(entry.at).toLocaleString() },
     picture,
-    element("div", { className: "message-body" }, entry.via ? element("p", { className: "via", textContent: words.window.onChannel(entry.via) }) : null, entry.text.trim() !== "" ? body : null, entry.receipt ? receiptView(entry.receipt) : null),
+    element(
+      "div",
+      { className: "message-body" },
+      entry.via ? element("p", { className: "via", textContent: words.window.onChannel(entry.via) }) : null,
+      entry.attachments && entry.attachments.length > 0 ? savedChips(entry.attachments, openAttachment) : null,
+      entry.text.trim() !== "" ? body : null,
+      entry.receipt ? receiptView(entry.receipt) : null,
+    ),
   );
 }
 
@@ -291,6 +315,7 @@ function showState(next: CoreState): void {
   message.placeholder = running ? words.assistant.messageLabel(assistantShown().name) : words.window.notRunning;
   send.disabled = !running;
   send.hidden = !running;
+  attach.disabled = !running;
   if (!running) {
     meter.hidden = true;
     conversationShown = false;
@@ -348,13 +373,17 @@ function fitMessage(): void {
 
 function sendMessage(): void {
   const text = message.value.trim();
-  if (text === "" || state.kind !== "running") return;
+  const files = attachments.files();
+  // Files alone are a message too: "what's in this?" is the AI's to ask back.
+  if ((text === "" && files.length === 0) || state.kind !== "running") return;
   message.value = "";
   fitMessage();
-  void surehand.request({ method: "say", text }).catch((error: unknown) => {
-    // Kept for the person to send again.
+  attachments.clear();
+  void surehand.request({ method: "say", text, ...(files.length > 0 ? { files: files.map(({ name, mediaType, bytes }) => ({ name, mediaType, bytes })) } : {}) }).catch((error: unknown) => {
+    // Kept for the person to send again, with their files.
     message.value = text;
     fitMessage();
+    attachments.restore(files);
     notice("problem", words.window.messageNotSent(error instanceof Error ? error.message : String(error)), [button(words.window.dismiss, () => closeNotice("problem"))]);
   });
 }

@@ -14,7 +14,7 @@ import type { LeftOut } from "./conversations.ts";
 import { counted, Gathered, type PlanOptions } from "./gathered.ts";
 import { fileChunks } from "./json-stream.ts";
 import { memoryLinesOf } from "./memory-lines.ts";
-import { keyFromEnvFile, keyLabel, keysInEnvFile, routeOfProvider, type FoundKey, type KeyPlace } from "./keys.ts";
+import { keyFromEnvFile, keyLabel, keysInEnvFile, routeOfProvider, secretNameOfKey, type FoundKey, type KeyPlace } from "./keys.ts";
 import { openClawConfigPath, readOpenClawConfig, type OpenClawConfig } from "./openclaw-config.ts";
 import { jobFromRow, jobsFromFile, scheduleOfJob, type OpenClawJob } from "./openclaw-jobs.ts";
 import { apiKeyProfiles, keyFromConfig, keyFromSecretStore, keyFromStoreText, keysInConfig, signInProfiles, storeName } from "./openclaw-keys.ts";
@@ -322,14 +322,16 @@ async function readState(gathered: Gathered, options: PlanOptions, config: OpenC
 
   // Sign-ins are named, never taken; so are the channels and hooks hubnx Agent doesn't have (decision 6).
   if (signIns > 0) gathered.leave(counted(signIns, "saved sign-in (a subscription or an account)", "saved sign-ins (subscriptions and accounts)"), 'hubnx Agent never takes another app\'s sign-in: add a key or sign in with "surehand setup"');
-  for (const channel of Object.keys(objectOf(at(settings, ["channels"])) ?? {}).filter((name) => name !== "telegram")) gathered.leave(`the ${channel} channel`, "hubnx Agent talks through Telegram only, for now");
+  for (const channel of Object.keys(objectOf(at(settings, ["channels"])) ?? {}).filter((name) => name !== "telegram")) {
+    gathered.leave(`the ${channel} channel`, channel === "discord" ? "only its bot's token comes over, if you keep it: the person it talks to is paired again in Settings › Discord" : "hubnx Agent talks through Telegram and Discord only, for now");
+  }
   const hooks = at(settings, ["hooks"]);
   if ((Array.isArray(hooks) && hooks.length > 0) || (objectOf(hooks) && Object.keys(objectOf(hooks)!).length > 0)) gathered.leave("OpenClaw's hooks", "they run commands when things happen; hubnx Agent never brings them in");
 
-  // Keys: one per route (and one Telegram token), the first found where OpenClaw looks first.
+  // Keys: one per route (and one token per chat), the first found where OpenClaw looks first.
   const seen = new Set<string>();
   for (const found of keys) {
-    const identity = found.key.kind === "telegram_token" ? "telegram" : found.key.route;
+    const identity = secretNameOfKey(found.key);
     if (seen.has(identity)) continue;
     seen.add(identity);
     gathered.add("y", { from: found.from, becomes: { kind: "key", key: found.key, label: `${keyLabel(found.key)}, from ${found.from}`, locator: JSON.stringify(found.place) }, starts: "ticked", why: null, ledgerKeys: [] });

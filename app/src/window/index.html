@@ -46,8 +46,14 @@
           <button type="button" id="stop"></button>
         </div>
         <form class="composer" id="composer">
-          <textarea id="message" rows="1" disabled></textarea>
-          <button type="submit" class="primary" id="send" disabled></button>
+          <ul class="attached" id="attached" hidden></ul>
+          <div class="composer-row">
+            <button type="button" class="icon-button quiet" id="attach" disabled>
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.4 11.1l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg>
+            </button>
+            <textarea id="message" rows="1" disabled></textarea>
+            <button type="submit" class="primary" id="send" disabled></button>
+          </div>
         </form>
         <p class="meter" id="meter" hidden></p>
       </div>

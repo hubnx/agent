@@ -10,8 +10,8 @@
  *   Published by hand; installed copies read the feeds from the published release only.
  * - `stage --staging <percent> --repo <owner/name>`: a published release's share raised, its feeds rewritten and
  *   uploaded again, nothing rebuilt (release M7).
- * The Store's package is made on GitHub's Windows machine (store-package.yml, onto a draft release) and goes to Partner
- * Center by hand.
+ * The Store's package is made on GitHub's Windows machine (store-package.yml in the public repository, onto a draft
+ * release) and goes to Partner Center by hand.
  *
  *   pnpm exec node scripts/release.ts build [--staging <percent>]
  */

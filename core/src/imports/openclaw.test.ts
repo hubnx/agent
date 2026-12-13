@@ -96,7 +96,7 @@ describe.each(["files", "databases"] as const)("importing OpenClaw (%s layout)",
       ticked: new Set([...ticks.ticked, ...plan.items.filter((item) => item.becomes.kind === "skill").map((item) => item.id)]),
       readKeys: (locators) => readOpenClawKeys(plan, locators, join(data, "imports", ".reading")),
       keepKey: async (key, _label, value) => {
-        kept.set(key.kind === "telegram_token" ? "telegram" : key.route, value);
+        kept.set(key.kind === "model_key" ? key.route : key.kind === "telegram_token" ? "telegram" : "discord", value);
         return "kept";
       },
       setModel: async () => undefined,
@@ -137,6 +137,37 @@ describe("a key in OpenClaw's own secret store", () => {
     expect(JSON.stringify(plan)).not.toContain(fixtureKeys.telegram);
     const locator = token?.becomes.kind === "key" ? token.becomes.locator : "";
     expect((await readOpenClawKeys(plan, [locator], join(data, "imports", ".reading"))).get(locator)).toBe(fixtureKeys.telegram);
+  }, 30_000);
+});
+
+describe("a Discord bot's token", () => {
+  async function planWith(settings: string, environment = "") {
+    const state = join(root, ".openclaw");
+    await openClawFixture(state, "files");
+    await writeFile(join(state, "openclaw.json"), settings);
+    if (environment) await writeFile(join(state, ".env"), environment);
+    const roots = findOpenClaw({}, root);
+    if (typeof roots === "string") throw new Error(roots);
+    return planOpenClaw({ dataFolder: data, roots, timeZone: "UTC", now });
+  }
+  const discordKeys = (plan: ImportPlan) => plan.items.filter((item) => item.becomes.kind === "key" && item.becomes.key.kind === "discord_token");
+
+  it("is found in OpenClaw's settings or its .env, offered once like Telegram's, named as the bot it is, and read again on the yes", async () => {
+    const plan = await planWith(`{ channels: { discord: { token: "${fixtureKeys.discord}" } } }\n`, `DISCORD_BOT_TOKEN=${fixtureKeys.discord}\n`);
+    // Both places name one bot: one offer.
+    expect(discordKeys(plan)).toHaveLength(1);
+    expect(discordKeys(plan)[0]).toMatchObject({ starts: "ticked", becomes: { label: "Your Discord bot's token, from OpenClaw's settings" } });
+    expect(JSON.stringify(plan)).not.toContain(fixtureKeys.discord);
+    const locator = discordKeys(plan)[0]!.becomes.kind === "key" ? (discordKeys(plan)[0]!.becomes as { locator: string }).locator : "";
+    expect((await readOpenClawKeys(plan, [locator], join(data, "imports", ".reading"))).get(locator)).toBe(fixtureKeys.discord);
+    // The channel's other settings (its servers, who may talk to it) are said to stay behind.
+    expect(plan.leftBehind).toContainEqual({ what: "the discord channel", why: expect.stringContaining("Settings › Discord") });
+  }, 30_000);
+
+  it("is not offered when what is written isn't shaped like one (a placeholder), and a channel we don't have says so", async () => {
+    const plan = await planWith(`{ channels: { discord: { token: "x" }, slack: {} } }\n`);
+    expect(discordKeys(plan)).toHaveLength(0);
+    expect(plan.leftBehind).toContainEqual({ what: "the slack channel", why: "hubnx Agent talks through Telegram and Discord only, for now" });
   }, 30_000);
 });
 

@@ -37,6 +37,15 @@ export type Asking = Delivery & {
   readonly askId: string;
 };
 
+/** How old a message is when it counts as late, and is answered with its age said. */
+const lateMs = 10 * 60_000;
+
+/** How late a message is, in milliseconds, for answering with its age said; null when it isn't late. */
+export function lateBy(sentAt: Date, now: Date): number | null {
+  const age = now.getTime() - sentAt.getTime();
+  return age > lateMs ? age : null;
+}
+
 /** The window's own channel name, as a card's "answered in the app" says it. */
 export const appChannelName = "the app";
 

@@ -90,6 +90,8 @@ const secretPatterns: readonly RegExp[] = [
   /\bBearer\s+[A-Za-z0-9._~+/-]{16,}=*/gi,
   // A Telegram bot token: the bot's number, a colon, 35 characters.
   /\b\d{6,12}:[A-Za-z0-9_-]{30,}/g,
+  // A Discord bot token: the bot's id in base64, a time, a signature, joined by dots.
+  /\b[A-Za-z0-9_-]{24,}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,}/g,
   // Groq's and xAI's keys, routes hubnx Agent has.
   /\bgsk_[A-Za-z0-9]{20,}/g,
   /\bxai-[A-Za-z0-9]{20,}/g,

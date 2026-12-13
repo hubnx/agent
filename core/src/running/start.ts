@@ -8,7 +8,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { importTools, openSession, scheduledModelRuns, scheduleTools, type AskedCard, type AskPerson, type CapAnswer, type PersonAnswer, type SafeTool } from "../agent/index.ts";
 import type { Channel, ChannelMaker } from "../channels/channel.ts";
-import { noteLocalSpeed, ollamaPlace, providerFor, withLocalSpeed, type ModelError, type ModelProvider, type RouteCredential } from "../models/index.ts";
+import { noteLocalSpeed, ollamaPlace, providerFor, seesPictures, withLocalSpeed, type ModelError, type ModelProvider, type RouteCredential } from "../models/index.ts";
 import { cappedProvider, fileGrantStore, fileSpendLedger, grantsPath, taskAllowance, taskAllowanceUsd, tryFileLock, type SpendingLimit } from "../safety/index.ts";
 import { calendarDate, calendarDay, scheduleManager, scheduleStore, spendingMonth, spendingMonthStart, startSchedules, type ModelRun, type ModelRunResult } from "../schedules/index.ts";
 import { calendarTools } from "../calendar/index.ts";
@@ -334,6 +334,7 @@ async function wire(options: SurehandOptions, folders: Folders, sandbox: Sandbox
     status,
     cards,
     receiptFor: (reply) => receiptFor(reply, { route: settings.route, capUsd: settings.monthlyCapUsd, ledger, now: now() }),
+    seesPictures: () => seesPictures(settings.route, settings.model),
   });
 
   const made = options.channels.map((make) => {

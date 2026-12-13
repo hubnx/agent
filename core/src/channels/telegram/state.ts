@@ -5,26 +5,25 @@
 //   handled once, and one saved but not handled (a crash mid-turn) is handled after the restart;
 // - `outbox.jsonl`: every reply queued, then marked sent or given up.
 
-import { randomBytes } from "node:crypto";
 import { mkdir, open, readFile } from "node:fs/promises";
 import { writeWhole } from "../../storage/index.ts";
 import { join } from "node:path";
+import { linkCode, pairedPerson } from "../pairing.ts";
 import type { InlineButton, TelegramUpdate } from "./api.ts";
 
 export type Owner = { readonly userId: number; readonly chatId: number; readonly pairedAt: string; readonly botName: string };
-export type Pairing = { readonly code: string; readonly expiresAt: string; readonly wrongTries: number };
 export type Outgoing = { readonly id: string; readonly chatId: number; readonly html: string; readonly plain: string; readonly buttons?: readonly (readonly InlineButton[])[]; readonly silent?: true };
 
 type InboxLine = { readonly kind: "received"; readonly update: TelegramUpdate } | { readonly kind: "handled"; readonly updateId: number } | { readonly kind: "offset"; readonly next: number };
 type OutboxLine = ({ readonly kind: "queued" } & Outgoing) | { readonly kind: "sent"; readonly id: string; readonly messageId: number } | { readonly kind: "gave_up"; readonly id: string; readonly why: string };
 
-const pairingMinutes = 10;
 /** Past this many lines the inbox is rewritten to what's still unhandled and where polling picks up. */
 const inboxLinesKept = 5_000;
 
 export function telegramState(dataFolder: string, options: { readonly linesKept?: number } = {}) {
   const linesKept = options.linesKept ?? inboxLinesKept;
   const folder = join(dataFolder, "telegram");
+  const person = pairedPerson<Owner>(folder);
   const path = (name: string) => join(folder, name);
   // Every inbox and outbox write, the rewrites included, one after another: a write during a rewrite went to the
   // file the rewrite was replacing (the Telegram review).
@@ -138,25 +137,18 @@ export function telegramState(dataFolder: string, options: { readonly linesKept?
   }
 
   return {
-    owner: () => readJson<Owner>("owner.json"),
-    setOwner: (owner: Owner) => writeJson("owner.json", owner),
+    owner: person.owner,
+    setOwner: person.setOwner,
     /** The bot's own BotFather name, kept before hubnx Agent first renames it, to give back (step 3's review, telegram 14). */
     originalName: () => readJson<string>("original-name.json"),
     setOriginalName: (name: string) => writeJson("original-name.json", name),
     /** Unpaired: the bot disconnected from hubnx Agent (the app's Settings), its pairing gone with it. */
-    async forget(): Promise<void> {
-      await writeJson("owner.json", null);
-      await writeJson("pairing.json", null);
-    },
+    forget: person.forget,
 
     /** A new one-time code, replacing any earlier one: random, for the `start` link (letters, digits, `_`, `-`). */
-    async newPairing(now: Date): Promise<Pairing> {
-      const pairing: Pairing = { code: randomBytes(18).toString("base64url"), expiresAt: new Date(now.getTime() + pairingMinutes * 60_000).toISOString(), wrongTries: 0 };
-      await writeJson("pairing.json", pairing);
-      return pairing;
-    },
-    pairing: () => readJson<Pairing>("pairing.json"),
-    setPairing: (pairing: Pairing | null) => writeJson("pairing.json", pairing),
+    newPairing: (now: Date) => person.newPairing(linkCode(), now),
+    pairing: person.pairing,
+    setPairing: person.setPairing,
 
     /** Saves updates before Telegram is told they arrived; ones already saved are skipped. Returns the new ones. */
     receive: (updates: readonly TelegramUpdate[]): Promise<TelegramUpdate[]> => inOrder(async () => {

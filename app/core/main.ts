@@ -8,9 +8,10 @@ import { connectEmail, type EmailAccount, type EmailProvider, emailProviders, is
 import { openClawName } from "@surehand/core/imports";
 import type { MessagePortMain } from "electron";
 import { appChannel, type AppChannel, type WindowEvent } from "@surehand/core/channels/app";
+import { connectDiscord, disconnectDiscord, discordApi, discordChannelMaker, discordInviteLink, discordState, looksLikeDiscordToken } from "@surehand/core/channels/discord";
 import { telegramApi, telegramChannelMaker, telegramProblem, telegramState } from "@surehand/core/channels/telegram";
 import { homedir, totalmem } from "node:os";
-import { applyImport, hermesPersona, importFolder, importsFolder, importSources, keptToSearch, keyNote, removeKept, memoryQuestion, outcomesView, placeShown, previewView, readPlan, savePlan, sourceTitles, undoImport, type ImportPlan, type KeyFound, type SourceName } from "@surehand/core/imports";
+import { applyImport, hermesPersona, importFolder, importsFolder, importSources, keptToSearch, keyNote, removeKept, memoryQuestion, outcomesView, placeShown, previewView, readPlan, savePlan, secretNameOfKey, sourceTitles, undoImport, type ImportPlan, type KeyFound, type SourceName } from "@surehand/core/imports";
 import { changeLine, forgetUndoDays, isMemoryLineFile, memoryChanges, memoryFileTitles, memoryView, personaFits, roomLeft, undoMemoryChange, writePersonaOwn } from "@surehand/core/memory";
 import { checkFolders } from "@surehand/core/tools";
 import { chatGptUsagePage, credentialNeeded, staysOnThisComputer } from "@surehand/core/models";
@@ -20,8 +21,9 @@ import { downloadMinutes, firstLocalModel, isAppleSilicon, keyedChoices, knownWi
 import { calendarDate, calendarDayWords, clockTime, describeWhen, isDateOrder, useClockStyle, useComputerZone, useDateOrder } from "@surehand/core/schedules";
 import { copiesWords, credentialFrom, currentSystemZone, defaultDataFolder, notePulledModel, defaultSettings, deleteCopies, findCopies, isQuietHour, isQuietHours, type LiveSettings, readSettings, type RunningSurehand, scheduleModelOf, secretNames, type Settings, signInToChatGPT, startSurehand, type Status, writeSettings } from "@surehand/core/running";
 import type { SecretStore } from "@surehand/core/safety";
-import { isClockStyle, scheduleActions, type AiChoice, type ScheduleAction, type AiChoices, type KeyedOffer, type TelegramStatus, type TierOffer, type CoreSettings, type CalendarProvider, type CoreState, type FromCore, type ImportKey, type Meter, type ToCore, type ToWindow, type WindowAnswers, type WindowCall, type WindowRequest } from "../src/shared/protocol.ts";
+import { isClockStyle, scheduleActions, type AiChoice, type ScheduleAction, type AiChoices, type KeyedOffer, type DiscordStatus, type TelegramStatus, type TierOffer, type CoreSettings, type CalendarProvider, type CoreState, type FromCore, type ImportKey, type Meter, type ToCore, type ToWindow, type WindowAnswers, type WindowCall, type WindowRequest } from "../src/shared/protocol.ts";
 import { words as said } from "../src/shared/words.ts";
+import { filesFromWindow } from "../src/shared/window-files.ts";
 
 const dataFolder = process.argv[2] ?? defaultDataFolder();
 // How this computer shows the time, from the main process (electron/clock.ts): every time the core words follows it.
@@ -99,6 +101,7 @@ async function start(): Promise<void> {
     if ("unreadable" in credential) return setState({ kind: "choose_ai", firstRun: false, reason: said.core.keyUnreadable(routeName(current.route), credential.unreadable) });
     if ("missing" in credential) return setState({ kind: "choose_ai", firstRun: false, reason: credential.missing === "chatgpt_sign_in" ? said.core.signInNeeded : said.core.noKey(routeName(current.route)) });
     const telegramToken = await secrets.get(secretNames.telegramToken).catch(() => null);
+    const discordToken = await secrets.get(secretNames.discordToken).catch(() => null);
     // The one ChatGPT session this process uses, for the plan's models too: a second would spend its refresh token
     // (step 2's review, app 3).
     planSession = credential.kind === "chatgpt_sign_in" ? credential.session : null;
@@ -118,7 +121,7 @@ async function start(): Promise<void> {
       credential,
       ...(provider ? { provider } : {}),
       // The person's own bot beside the window once one is kept: one conversation on both (v1-step3.md › 3a).
-      channels: [(answer) => (window = appChannel({ dataFolder, onMessage: answer, onEvent: forward, onProblem: problem })), ...(telegramToken ? [telegramChannelMaker({ dataFolder, token: telegramToken, onProblem: problem, ...(telegramBase() ? { base: telegramBase()! } : {}) })] : [])],
+      channels: [(answer) => (window = appChannel({ dataFolder, attachments: { toolsFolder: current.toolsFolder, timeZone: current.timeZone }, onMessage: answer, onEvent: forward, onProblem: problem })), ...(telegramToken ? [telegramChannelMaker({ dataFolder, token: telegramToken, attachments: { toolsFolder: current.toolsFolder, timeZone: current.timeZone }, onProblem: problem, ...(telegramBase() ? { base: telegramBase()! } : {}) })] : []), ...(discordToken ? [discordChannelMaker({ dataFolder, token: discordToken, attachments: { toolsFolder: current.toolsFolder, timeZone: current.timeZone }, onProblem: problem, ...(discordBase() ? { base: discordBase()! } : {}) })] : [])],
       onProblem: problem,
       // The mailbox's app password, read from the key store at each mail step, never held in the conversation.
       emailPassword: () => secrets.get(secretNames.emailPassword),
@@ -215,8 +218,12 @@ async function offeredBy(route: ModelRoute, model: string, offers: readonly Tier
 
 // Telegram in the app (v1-step3.md › 3a). SUREHAND_TELEGRAM_BASE: a stand-in Bot API's address, set only by the checks.
 const telegramBase = () => process.env["SUREHAND_TELEGRAM_BASE"] ?? null;
+// Discord beside it, the same way (0.3 item 3): SUREHAND_DISCORD_BASE is a stand-in's REST address, set only by the checks.
+const discordBase = () => process.env["SUREHAND_DISCORD_BASE"] ?? null;
 // The bot's @name, read from Telegram once a run: the window asks for the status every two seconds while it pairs.
 let telegramBot: string | null = null;
+// The same for Discord's bot: its name, and its id, which the invitation to a server needs.
+let discordBot: { readonly id: string; readonly name: string } | null = null;
 
 // ---- Email (v1-step5.md › 5a): connecting a mailbox, its status, and where its mail goes.
 
@@ -232,9 +239,16 @@ function emailStandIn(): StandInServers | null {
  * Where what hubnx Agent reads goes, said before the first read (v1-step5.md › Decided 3): an AI on this computer
  * keeps it here, unless it's one of Ollama's cloud models (step 5's review, E13); and Telegram carries replies.
  */
-async function readsGoTo(settings: Settings, words: { readonly staysHere: string; readonly goesTo: (ai: string) => string; readonly telegramToo: string }): Promise<string> {
+async function readsGoTo(settings: Settings, words: { readonly staysHere: string; readonly goesTo: (ai: string) => string; readonly chatsToo: (chats: readonly string[]) => string }): Promise<string> {
   const where = staysOnThisComputer(settings.route, settings.model) ? words.staysHere : words.goesTo(`${settings.model} through ${routeName(settings.route)}${routePayer(settings.route) === "this_computer" ? "'s cloud" : ""}`);
-  return (await secrets.get(secretNames.telegramToken).catch(() => null)) ? `${where} ${words.telegramToo}` : where;
+  const chats = await connectedChats();
+  return chats.length > 0 ? `${where} ${words.chatsToo(chats)}` : where;
+}
+
+/** The chats with a bot kept here: what is said in them passes through their servers, and copies in them stay there. */
+async function connectedChats(): Promise<("Telegram" | "Discord")[]> {
+  const kept = async (name: string) => (await secrets.get(name).catch(() => null)) !== null;
+  return [...((await kept(secretNames.telegramToken)) ? (["Telegram"] as const) : []), ...((await kept(secretNames.discordToken)) ? (["Discord"] as const) : [])];
 }
 
 /** Set when the provider turns down the saved app password during a step; cleared by connecting again (E11). */
@@ -394,6 +408,59 @@ async function telegramDisconnect(): Promise<TelegramStatus> {
   return telegramStatus();
 }
 
+// ---- Discord in the app (0.3 item 3): as Telegram's, with a code to send the bot instead of a link to press Start on.
+
+const discordOptions = () => (discordBase() ? { base: discordBase()! } : {});
+
+async function discordStatus(): Promise<DiscordStatus> {
+  const token = await secrets.get(secretNames.discordToken);
+  if (!token) return { kind: "not_connected" };
+  const state = discordState(dataFolder);
+  const owner = await state.owner();
+  discordBot ??= await discordApi(token, discordOptions())
+    .getMe()
+    .then((bot) => ({ id: bot.id, name: bot.username }), () => null);
+  const pairing = owner ? null : await state.pairing();
+  const live = pairing && Date.parse(pairing.expiresAt) > Date.now() ? { code: pairing.code, expiresAt: pairing.expiresAt } : null;
+  return {
+    kind: "connected",
+    bot: discordBot?.name ?? owner?.botName ?? said.discord.yourBot,
+    paired: owner !== null,
+    pairedWith: owner?.userName ?? null,
+    reached: discordBot !== null,
+    invite: discordBot ? discordInviteLink(discordBot.id) : null,
+    pairing: live,
+  };
+}
+
+/** A token from Discord's developer portal: checked with Discord before it's kept, then hubnx Agent starts again with the bot, and a code to send it. */
+async function discordConnect(token: string): Promise<DiscordStatus> {
+  const given = typeof token === "string" ? token.trim() : "";
+  if (!looksLikeDiscordToken(given)) throw new Error(said.discord.tokenLooksWrong);
+  // Pairing needs hubnx Agent running to hear the person's message (as Telegram's: step 3's review, app 17).
+  running();
+  refuseWhileWorking();
+  // Asked again after Discord's answer, which can take a while: a run that began meanwhile isn't cut off (as Telegram's: app 16).
+  const { bot } = await connectDiscord({ token: given, secrets, dataFolder, ...discordOptions(), beforeKeeping: refuseWhileWorking });
+  discordBot = { id: bot.id, name: bot.username };
+  await restartSurehand();
+  return discordStatus();
+}
+
+async function discordNewCode(): Promise<DiscordStatus> {
+  await discordState(dataFolder).newPairing(new Date());
+  return discordStatus();
+}
+
+/** The bot let go: its token removed and its pairing forgotten; the app itself stays the person's, in the developer portal. */
+async function discordDisconnect(): Promise<DiscordStatus> {
+  refuseWhileWorking();
+  await disconnectDiscord({ secrets, dataFolder });
+  discordBot = null;
+  await restartSurehand();
+  return discordStatus();
+}
+
 /** The running hubnx Agent, or the plain words for why there's none: not chosen yet, failed, or still starting (step 3's review, app 6). */
 function running(): RunningSurehand {
   if (!surehand) throw new Error(notRunningWords());
@@ -473,7 +540,7 @@ async function importPreview(source: SourceName, pasted: string | undefined): Pr
     if (item.becomes.kind !== "key") continue;
     const key = item.becomes.key;
     // A company with a key here already keeps it: the one found isn't asked about, or brought in (I11).
-    const alreadyKept = (await secrets.get(key.kind === "telegram_token" ? secretNames.telegramToken : secretNames.modelKey(key.route))) !== null;
+    const alreadyKept = (await secrets.get(secretNameOfKey(key))) !== null;
     keys.push({ id: item.id, label: item.becomes.label, note: keyNote(plan, key), alreadyKept });
   }
   return { id: plan.id, view: previewView(plan, { room, timeZone: settings.timeZone, now: new Date() }), keys };
@@ -500,7 +567,7 @@ async function importApply(id: string, ticked: readonly string[], keepKeys: read
     keepKey: async (key: KeyFound, label: string, value: string) => {
       const item = plan.items.find((each) => each.becomes.kind === "key" && each.becomes.label === label);
       if (!item || !yesTo.has(item.id)) return "declined";
-      const name = key.kind === "telegram_token" ? secretNames.telegramToken : secretNames.modelKey(key.route);
+      const name = secretNameOfKey(key);
       if (await secrets.get(name)) return "already_kept";
       await secrets.set(name, value);
       keptAny = true;
@@ -595,7 +662,7 @@ async function memoryCopies(line: unknown): Promise<WindowAnswers["memory_copies
   const settings = surehand?.settings() ?? (await readSettings(dataFolder)) ?? defaultSettings();
   // A note's time ("09:00 …") isn't part of the fact.
   const found = await findCopies(dataFolder, fact.replace(/^\d{1,2}:\d{2}\s+/, ""), { timeZone: settings.timeZone, now: new Date() });
-  return { found: found.copies.map(({ id, where, when, sentence, startsTicked }) => ({ id, where, when, sentence, startsTicked })), words: copiesWords(found.copies), telegram: (await secrets.get(secretNames.telegramToken)) !== null, notSearched: found.notSearched };
+  return { found: found.copies.map(({ id, where, when, sentence, startsTicked }) => ({ id, where, when, sentence, startsTicked })), words: copiesWords(found.copies), chats: await connectedChats(), notSearched: found.notSearched };
 }
 
 /**
@@ -972,6 +1039,7 @@ async function answer(request: WindowRequest): Promise<WindowAnswers[WindowReque
   if (request.method === "choose_ai") return chooseAi(request.choice).then(() => null);
   if (request.method === "change_model") return changeModel(request.model, request.scheduleModel);
   if (request.method === "telegram_status") return telegramStatus();
+  if (request.method === "discord_status") return discordStatus();
   if (request.method === "email_status") return emailStatus();
   if (request.method === "calendar_status") return calendarStatus();
   if (request.method === "calendar_connect") return calendarConnect(request);
@@ -999,6 +1067,9 @@ async function answer(request: WindowRequest): Promise<WindowAnswers[WindowReque
   if (request.method === "telegram_connect") return oneChoiceAtATime(() => telegramConnect(request.token));
   if (request.method === "telegram_new_link") return telegramNewLink();
   if (request.method === "telegram_disconnect") return oneChoiceAtATime(() => telegramDisconnect());
+  if (request.method === "discord_connect") return oneChoiceAtATime(() => discordConnect(request.token));
+  if (request.method === "discord_new_code") return discordNewCode();
+  if (request.method === "discord_disconnect") return oneChoiceAtATime(() => discordDisconnect());
   if (request.method === "cancel_choice") {
     signingIn?.abort();
     return null;
@@ -1010,7 +1081,7 @@ async function answer(request: WindowRequest): Promise<WindowAnswers[WindowReque
       return window.thread();
     case "say":
       // Answered when the turn ends; the reply reaches the window as an entry before that.
-      void window.say(request.text).catch((error: unknown) => problem(said.core.notAnswered(words(error))));
+      void window.say(request.text, filesFromWindow(request.files)).catch((error: unknown) => problem(said.core.notAnswered(words(error))));
       return null;
     case "answer_card":
       return window.answer(request.cardId, request.choice, request.reason);

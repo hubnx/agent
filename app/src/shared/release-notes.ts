@@ -13,6 +13,14 @@ export type ReleaseNote = { readonly version: string; readonly lines: readonly s
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: "0.3.0",
+    lines: [
+      "Send your agent pictures, PDFs and text files in the window, on Telegram or on Discord: it reads them and keeps each one in your files folder.",
+      "Talk to your agent on Discord: connect your own bot in Settings, pair it with a code, and answer its cards with Yes or No there.",
+      "A link or an address inside a file you send is treated like one in an email: your agent asks before it opens or writes to it.",
+    ],
+  },
+  {
     version: "0.2.0",
     lines: [
       "Replies appear as they're written, and pressing Stop no longer counts as a failed run.",

@@ -35,7 +35,7 @@ first) and [docs/port/](docs/port/) (what was kept, changed or dropped from Open
 | `cd app && pnpm screens` | Pictures of every screen at four sizes, light and dark |
 | `cd app && pnpm check:core-in-electron` | The core's whole suite run by Electron's own Node |
 | `cd app && pnpm build && pnpm exec node scripts/package.ts <target> --check --unsigned` | A package for checking: `mac-arm64`, `mac-x64`, `win-x64` or `linux-x64` |
-| `cd app && pnpm build && pnpm exec node scripts/check-update.ts` | The Mac's update proof: an update served from this computer, installed over a waiting card, then Go back. Windows' and Linux's run on GitHub: `.github/workflows/windows-packages.yml` and `linux-packages.yml` |
+| `cd app && pnpm build && pnpm exec node scripts/check-update.ts` | The Mac's update proof: an update served from this computer, installed over a waiting card, then Go back. Windows' and Linux's run on GitHub: `.github/workflows/windows-packages.yml` and `linux-packages.yml`, in a public repository only (a fork's runs on GitHub's standard runners are free) |
 | `pnpm check:model <route> <model>` | One live call through a provider: a question needing a tool, the tool's answer, the reply. `ollama qwen3.5:4b` needs no account; a keyed route reads `SUREHAND_API_KEY` |
 | `pnpm check:compaction [model]` | A rule given in a conversation's first turn still holds after the conversation is compacted, on Ollama |
 | `pnpm exec node cli/src/main.ts <setup\|telegram connect\|run\|status>` | The headless command: choose the model and key, connect and pair a Telegram bot, run until Ctrl-C, show status |

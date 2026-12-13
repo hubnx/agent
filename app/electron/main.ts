@@ -12,6 +12,8 @@ import { app, BrowserWindow, clipboard, crashReporter, dialog, ipcMain, Menu, po
 import { emailProviders } from "@surehand/core/email/providers";
 import { memoryFolder } from "@surehand/core/memory";
 import { assistantPicture } from "./assistant-picture.ts";
+import { attachmentFiles } from "./attachment-files.ts";
+import { filesFromWindow } from "../src/shared/window-files.ts";
 import { isModelRoute, modelRoutes, deleteOllamaModel, ollamaModelSizes } from "@surehand/core/models";
 import { dataVersion, placeShown, pulledModels, readSettings, secretNames, type QuietHours, type Status } from "@surehand/core/running";
 import { ipcChannels, type AppPreferences, type AppRequest, type AppSettings, type CoreState, type FromCore, type WaitingCard, type UpdateLine, type RemovalItem, type RemovalPlan } from "../src/shared/protocol.ts";
@@ -85,6 +87,13 @@ function run(): void {
   // A check run gives a picture and a folder to save into instead of the system's dialogs, which take the screen.
   const checkPicture = checkSettingsAllowed ? (process.env["SUREHAND_PICTURE_FOR_THIS_RUN"] ?? null) : null;
   const checkSaveFolder = checkSettingsAllowed ? (process.env["SUREHAND_SAVE_TO_FOR_THIS_RUN"] ?? null) : null;
+  // A check never opens the picker or a saved file: it gives the files to pick (paths, split as PATH is), and a file that
+  // records what would have been opened or shown (attachment-files.ts).
+  const givenAttachments = checkSettingsAllowed ? process.env["SUREHAND_ATTACH_FOR_THIS_RUN"] : undefined;
+  const attachments = attachmentFiles({
+    dataFolder,
+    check: anyCheck ? { files: givenAttachments ? givenAttachments.split(path.delimiter) : null, openedRecord: checkSettingsAllowed ? (process.env["SUREHAND_OPENED_FOR_THIS_RUN"] ?? null) : null } : null,
+  });
   let quitting: "no" | "stopping" | "stopped" = "no";
   // Updates (docs/decisions/v1-step6.md › 1): what's found, whether the person asked to restart once work is done, the
   // record kept between runs, and the person's quiet hours and zone (read from hubnx Agent's settings, the core's file).
@@ -290,6 +299,7 @@ function run(): void {
     const models = ((await ollamaModelSizes()) ?? []).filter((model) => pulled.has(model.name));
     const outside = [
       ...((await keys.has(secretNames.telegramToken).catch(() => false)) ? [words.removal.telegram] : []),
+      ...((await keys.has(secretNames.discordToken).catch(() => false)) ? [words.removal.discord] : []),
       ...(settings?.email ? [words.removal.email(emailProviders[settings.email.provider].title)] : []),
       ...((await keys.has(secretNames.chatgptSignIn).catch(() => false)) ? [words.removal.chatgpt] : []),
     ];
@@ -574,6 +584,12 @@ function run(): void {
         // Started again, it says what's missing, and Settings offers to add it.
         await core.restart();
         return;
+      case "choose_attachments":
+        return attachments.choose(BrowserWindow.getFocusedWindow(), Number.isInteger(request.room) ? request.room : 0);
+      case "prepare_attachments":
+        return attachments.prepare(filesFromWindow(request.files));
+      case "open_attachment":
+        return attachments.open({ savedPath: request.savedPath, sha256: request.sha256 });
       case "show_folder": {
         const folder = (await readSettings(dataFolder))?.toolsFolder;
         if (folder) await shell.openPath(folder);

@@ -10,7 +10,7 @@
     }
   },
   "scripts": {
-    "test": "pnpm --recursive test",
+    "test": "node scripts/stray-install.mjs && node scripts/import-cycles.mjs core/src app/src cli/src && node scripts/public-words.mjs README.md && pnpm --recursive test",
     "typecheck": "pnpm --recursive typecheck",
     "check:model": "node core/scripts/check-model.ts",
     "check:compaction": "node core/scripts/check-compaction.ts"

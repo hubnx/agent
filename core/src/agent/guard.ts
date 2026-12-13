@@ -6,7 +6,7 @@
 import type { ToolCall, ToolSpec, UserPart, WebSource } from "../models/index.ts";
 import { addressesInText } from "../email/address.ts";
 import { addressesIn, normalAddress } from "../web/fetch.ts";
-import { decide, type ApprovalCard, type DescribeContext, type Grant, type MailProvenance, type MailSeen, type ToolSafety } from "../safety/gate.ts";
+import { decide, type ApprovalCard, type DescribeContext, type Grant, type MailSeen, type Origin, type Provenance, type ToolSafety } from "../safety/gate.ts";
 import type { GrantStore } from "../safety/grants.ts";
 import { isPersonsOwn, type LogEvent } from "./session-log.ts";
 import { personText } from "./stamp.ts";
@@ -93,51 +93,56 @@ export function guardTurn(options: {
   const now = options.now ?? (() => new Date());
   const byName = new Map(options.tools.map((tool) => [tool.spec.name, tool]));
   let cameAfter = outsideContentRead(options.events) ?? options.carriedOver;
-  // Addresses the conversation has shown: the person's messages and pages read (tools that provide addresses),
-  // never the model's own words or anything that can repeat them, so a made-up address carrying data out
+  // Addresses the conversation has shown: the person's messages (a file's or a forwarded message's words included, which
+  // a card then asks about) and pages read (tools that provide addresses), never the model's own words or anything
+  // that can repeat them, so a made-up address carrying data out
   // (`?q=<private data>`) is refused (docs/port/tools.md › 5).
   const addressesSeen = new Set<string>((options.carriedWords ?? []).flatMap(addressesIn));
   const noteText = (text: string) => {
     for (const address of addressesIn(text)) addressesSeen.add(address);
   };
-  // What the person's email showed and the person never gave, with who sent each (v1-step5.md › decision 2): a link
-  // from an email opens only on a card, even one appearing word for word; a send to an address from one says so.
-  // Read from the messages' own headers (a mail tool's `mail` facts), never from the words of its output, which the
-  // email's sender writes (step 5's review, E3 and E4).
+  // What an email, a file or a forwarded message showed and the person never gave, with where each came from
+  // (v1-step5.md › decision 2; 0.3 review, finding 2): a link from one opens only on a card, even one appearing word for
+  // word; a send to an address from one says so. An email is read from the messages' own headers (a mail tool's `mail`
+  // facts), never from the words of its output, which the email's sender writes (step 5's review, E3 and E4); a file's
+  // or a forwarded message's words are marked by the channel that took them (`UserPart.cameFrom`).
   const personLinks = new Set<string>((options.carriedWords ?? []).flatMap(addressesIn));
   const personEmails = new Set<string>((options.carriedWords ?? []).flatMap(addressesInText));
-  const mailAddresses = new Map<string, string>();
-  const mailLinks = new Map<string, string>();
-  const mailLinkPaths = new Map<string, string>();
+  const outsideAddresses = new Map<string, Origin>();
+  const outsideLinks = new Map<string, Origin>();
+  const outsideLinkPaths = new Map<string, Origin>();
   const mailMessages = new Map<string, { readonly sender: string; readonly subject: string }>();
-  const noteMailLink = (url: string, sender: string) => {
+  const noteOutsideLink = (url: string, origin: Origin) => {
     const normal = normalAddress(url);
     if (!normal || personLinks.has(normal)) return;
-    if (!mailLinks.has(normal)) mailLinks.set(normal, sender);
+    if (!outsideLinks.has(normal)) outsideLinks.set(normal, origin);
     const path = linkPath(normal);
-    if (path && !mailLinkPaths.has(path)) mailLinkPaths.set(path, sender);
+    if (path && !outsideLinkPaths.has(path)) outsideLinkPaths.set(path, origin);
+  };
+  const noteOutsideWords = (origin: Origin, shown: { readonly addresses: readonly string[]; readonly links: readonly string[] }) => {
+    for (const address of shown.addresses) if (!personEmails.has(address) && !outsideAddresses.has(address)) outsideAddresses.set(address, origin);
+    for (const link of shown.links) noteOutsideLink(link, origin);
   };
   const noteMail = (seen: MailSeen) => {
     for (const message of seen.messages) {
       if (message.messageId) mailMessages.set(message.messageId, { sender: message.sender, subject: message.subject });
-      for (const address of message.addresses) if (!personEmails.has(address) && !mailAddresses.has(address)) mailAddresses.set(address, message.sender);
-      for (const link of message.links) noteMailLink(link, message.sender);
+      noteOutsideWords({ kind: "email", named: message.sender }, message);
     }
   };
-  const mail: MailProvenance = {
-    addressSender: (address) => mailAddresses.get(address.trim().toLowerCase()) ?? null,
-    linkSender: (url) => {
+  const provenance: Provenance = {
+    addressOrigin: (address) => outsideAddresses.get(address.trim().toLowerCase()) ?? null,
+    linkOrigin: (url) => {
       const normal = normalAddress(url);
       if (!normal || personLinks.has(normal)) return null;
-      return mailLinks.get(normal) ?? mailLinkPaths.get(linkPath(normal) ?? "") ?? null;
+      return outsideLinks.get(normal) ?? outsideLinkPaths.get(linkPath(normal) ?? "") ?? null;
     },
     message: (messageId) => mailMessages.get(messageId.trim()) ?? null,
   };
   /**
-   * A page opened from a link in an email hands its own links on as from that email, so each needs its own card too:
-   * one yes never opens a whole page of addresses (step 5's review, E5).
+   * A page opened from a link in an email, a file or a forwarded message hands its own links on as from there, so each
+   * needs its own card too: one yes never opens a whole page of addresses (step 5's review, E5).
    */
-  const mailPageSender = (input: unknown): string | null => {
+  const outsidePageOrigin = (input: unknown): Origin | null => {
     let text: string;
     try {
       text = JSON.stringify(input) ?? "";
@@ -145,33 +150,40 @@ export function guardTurn(options: {
       return null;
     }
     for (const url of addressesIn(text)) {
-      const sender = mail.linkSender(url);
-      if (sender !== null) return sender.startsWith("a page ") ? sender : `a page ${sender} sent`;
+      const origin = provenance.linkOrigin(url);
+      if (origin !== null) return origin.named.startsWith("a page ") ? origin : { kind: origin.kind, named: `a page ${origin.named} ${origin.kind === "email" ? "sent" : "linked to"}` };
     }
     return null;
   };
   const noteResult = (safety: ToolSafety | undefined, input: unknown, result: { readonly output: string; readonly mail?: MailSeen }, trustMail: boolean) => {
     if (result.mail && (trustMail || safety?.mailContent)) noteMail(result.mail);
-    const pageSender = safety?.providesAddresses ? mailPageSender(input) : null;
-    if (pageSender !== null) for (const url of addressesIn(result.output)) noteMailLink(url, pageSender);
+    const pageOrigin = safety?.providesAddresses ? outsidePageOrigin(input) : null;
+    if (pageOrigin !== null) for (const url of addressesIn(result.output)) noteOutsideLink(url, pageOrigin);
   };
   /** One address, as the web fetch tool compares them (fragment off, host lowercased): unusable ones are left out. */
   const noteAddress = (url: string) => {
     const normal = normalAddress(url);
     if (normal) addressesSeen.add(normal);
   };
-  /** The person's own links and addresses are theirs, wherever they appeared before. */
+  /**
+   * The person's own links and addresses are theirs, wherever they appeared before. A file's or a forwarded message's
+   * are outside ones, as an email's are: they never become the person's, and don't take an email's card away.
+   */
   const notePersonAddresses = (content: readonly UserPart[]) => {
     for (const part of content) {
       if (part.type !== "text") continue;
+      if (part.cameFrom) {
+        noteOutsideWords(part.cameFrom, { addresses: addressesInText(part.text), links: addressesIn(part.text) });
+        continue;
+      }
       for (const url of addressesIn(part.text)) {
         const normal = normalAddress(url) ?? url;
         personLinks.add(normal);
-        mailLinks.delete(normal);
+        outsideLinks.delete(normal);
       }
       for (const address of addressesInText(part.text)) {
         personEmails.add(address);
-        mailAddresses.delete(address);
+        outsideAddresses.delete(address);
       }
     }
   };
@@ -239,19 +251,19 @@ export function guardTurn(options: {
     const calls = (callsThisTurn.get(call.name) ?? 0) + 1;
     callsThisTurn.set(call.name, calls);
     const overLimit = safety?.perTurnLimit !== undefined && calls > safety.perTurnLimit;
-    const decision = overLimit ? ({ kind: "refuse", reason: `${call.name} can be used at most ${safety!.perTurnLimit} times in one turn; say what was found so far.` } as const) : decide(call, safety, { grants, cameAfter, addressesSeen, mail, callId: call.id });
+    const decision = overLimit ? ({ kind: "refuse", reason: `${call.name} can be used at most ${safety!.perTurnLimit} times in one turn; say what was found so far.` } as const) : decide(call, safety, { grants, cameAfter, addressesSeen, provenance, callId: call.id });
     const judged = async (answer: Extract<LogEvent, { type: "approval" }>["answer"], summary: string, source: string | null, reason: string | null, late: { readonly answerBy: string; readonly asleepUntil: string | null } | null = null, invalidRequest = false) =>
       options.record({ type: "approval", at: now().toISOString(), toolCallId: call.id, tool: call.name, summary, cameAfter: source, answer, reason, ...(late ? { answerBy: late.answerBy, ...(late.asleepUntil ? { asleepUntil: late.asleepUntil } : {}) } : {}), ...(invalidRequest ? { invalidRequest: true } : {}) });
 
     if (decision.kind === "refuse") {
-      await judged("refused", describeOr(safety, call, { addressesSeen, mail, callId: call.id }), cameAfter, decision.reason, null, decision.invalid === true);
+      await judged("refused", describeOr(safety, call, { addressesSeen, provenance, callId: call.id }), cameAfter, decision.reason, null, decision.invalid === true);
       return declined(decision.reason);
     }
     if (decision.kind === "run") {
-      const used = grantUsed(call, safety, grants, { addressesSeen, mail, callId: call.id });
+      const used = grantUsed(call, safety, grants, { addressesSeen, provenance, callId: call.id });
       if (used) {
         await options.grants.touch(used, now());
-        await judged("standing_yes", describeOr(safety, call, { addressesSeen, mail, callId: call.id }), null, null);
+        await judged("standing_yes", describeOr(safety, call, { addressesSeen, provenance, callId: call.id }), null, null);
       }
       return { decision: "allowed" };
     }
@@ -337,7 +349,7 @@ export function guardTurn(options: {
       const safety = byName.get(name)!.safety;
       const grants = await options.grants.active(now()).catch(() => []);
       const asking = group.flatMap((call) => {
-        const decision = decide(call, safety, { grants, cameAfter, addressesSeen, mail, callId: call.id });
+        const decision = decide(call, safety, { grants, cameAfter, addressesSeen, provenance, callId: call.id });
         return decision.kind === "ask" ? [{ call, card: decision.card }] : [];
       });
       if (asking.length < 2) continue;

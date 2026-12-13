@@ -10,11 +10,11 @@ export function stampedWith(content: readonly UserPart[], at: Date, timeZone: st
 
 const stamp = /^\[[^\[\]]+, [A-Za-z0-9_+\-/]+\]$/;
 
-/** The words of a stamped message, its stamp left out. */
+/** The words of a stamped message, its stamp left out, and what came from a file or a forwarded message too: those aren't the person's. */
 export function personText(content: readonly UserPart[]): string {
   const first = content[0];
   const stamped = content.length > 1 && first?.type === "text" && stamp.test(first.text);
-  return (stamped ? content.slice(1) : content).flatMap((part) => (part.type === "text" ? [part.text] : [])).join(" ").trim();
+  return (stamped ? content.slice(1) : content).flatMap((part) => (part.type === "text" && part.cameFrom === undefined ? [part.text] : [])).join(" ").trim();
 }
 
 /**

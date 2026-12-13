@@ -4,14 +4,16 @@
 // themselves are never copied.
 import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { openedCopiesFolder } from "@surehand/core/channels/saved-attachments";
 
 /**
  * What's left out of a snapshot and out of what going back moves aside: Electron's caches, the kept versions, the
- * snapshots, earlier "Before going back" folders, and the update record, which goes on saying which version was
- * gone back from (step 6's review, A1: restored from a snapshot, it forgot, and the version came back).
+ * snapshots, earlier "Before going back" folders, the copies of files a chip opened (made again by each press), and the
+ * update record, which goes on saying which version was gone back from (step 6's review, A1: restored from a snapshot,
+ * it forgot, and the version came back).
  */
 const notData = (relative: string) =>
-  [path.join("app", "electron"), path.join("app", "previous"), path.join("app", "previous-next"), path.join("app", "snapshots"), path.join("app", "updates.json")].includes(relative) || relative.startsWith("Before going back");
+  [path.join("app", "electron"), path.join("app", "previous"), path.join("app", "previous-next"), path.join("app", "snapshots"), path.join("app", "updates.json"), openedCopiesFolder].includes(relative) || relative.startsWith("Before going back");
 
 export const snapshotsFolder = (dataFolder: string) => path.join(dataFolder, "app", "snapshots");
 

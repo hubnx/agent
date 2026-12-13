@@ -4,8 +4,12 @@
 // Telegram's own error code decides what happened, never its words (#94787: a wait of 401 seconds was read as
 // "unauthorised").
 
+import { bytesUpTo } from "../capped-body.ts";
+
 export type TelegramUser = { readonly id: number; readonly is_bot?: boolean; readonly first_name?: string; readonly username?: string };
 export type TelegramChat = { readonly id: number; readonly type: "private" | "group" | "supergroup" | "channel" };
+/** One size of a photo: Telegram sends each photo as several, smallest first. */
+export type TelegramPhotoSize = { readonly file_id: string; readonly width: number; readonly height: number; readonly file_size?: number };
 export type TelegramMessage = {
   readonly message_id: number;
   readonly date: number;
@@ -14,8 +18,10 @@ export type TelegramMessage = {
   readonly text?: string;
   readonly caption?: string;
   readonly voice?: unknown;
-  readonly document?: { readonly file_id: string; readonly file_name?: string; readonly file_size?: number };
-  readonly photo?: readonly { readonly file_id: string; readonly file_size?: number }[];
+  readonly audio?: unknown;
+  /** A file sent as a document; its name and type are the sender's claim (docs/decisions/0.3-features.md › 1). */
+  readonly document?: { readonly file_id: string; readonly file_name?: string; readonly mime_type?: string; readonly file_size?: number };
+  readonly photo?: readonly TelegramPhotoSize[];
   /** Set on a forwarded message: whose words they are (docs/port/telegram.md: the person forwarding isn't their author). */
   readonly forward_origin?: { readonly type: string; readonly sender_user?: TelegramUser; readonly sender_user_name?: string; readonly chat?: { readonly title?: string }; readonly sender_chat?: { readonly title?: string } };
   /** Sent through an inline bot: that bot's words. */
@@ -31,6 +37,9 @@ export type TelegramUpdate = {
   readonly callback_query?: TelegramCallback;
   readonly my_chat_member?: { readonly chat: TelegramChat; readonly from: TelegramUser; readonly new_chat_member: { readonly status: string } };
 };
+
+/** A file Telegram holds for the bot, as `getFile` names it: where to fetch it, and its size when Telegram says. */
+export type TelegramFile = { readonly path: string; readonly size: number | null };
 
 export type InlineButton = { readonly text: string; readonly callback_data: string };
 
@@ -81,6 +90,13 @@ export type TelegramApi = {
   answerCallback(callbackId: string, text?: string): Promise<void>;
   sendTyping(chatId: number): Promise<void>;
   leaveChat(chatId: number): Promise<void>;
+  /** Where a file can be fetched (bots may fetch up to 20 MB; a larger one is refused here, as `rejected`). */
+  getFile(fileId: string): Promise<TelegramFile>;
+  /**
+   * A file's bytes, cut off at `mostBytes` however large Telegram said it was. The address carries the bot's token, so it
+   * is made here and nowhere else: a failure is a `TelegramError` (the method's name and the kind), never the address.
+   */
+  downloadFile(file: TelegramFile, mostBytes: number): Promise<Uint8Array>;
 };
 
 /** The updates hubnx Agent asks for: nothing else reaches it (docs/port/telegram.md › 3). */
@@ -112,6 +128,32 @@ export function telegramApi(token: string, options: { readonly base?: string; re
     if (code === 429) throw new TelegramError(method, "rate_limited", typeof answer.parameters?.retry_after === "number" ? answer.parameters.retry_after : 1);
     if (code >= 500) throw new TelegramError(method, "server");
     throw new TelegramError(method, "rejected");
+  }
+
+  async function getFile(fileId: string): Promise<TelegramFile> {
+    const found = await call<{ file_path?: string; file_size?: number }>("getFile", { file_id: fileId });
+    // No path: Telegram can't hand the file over (it is over 20 MB, say).
+    if (typeof found.file_path !== "string" || found.file_path === "") throw new TelegramError("getFile", "rejected");
+    return { path: found.file_path, size: typeof found.file_size === "number" ? found.file_size : null };
+  }
+
+  async function downloadFile(file: TelegramFile, mostBytes: number): Promise<Uint8Array> {
+    const method = "downloadFile";
+    const segments = file.path.split("/");
+    // The path goes into an address that carries the token: only a plain relative path ("documents/file_3.pdf") may.
+    if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) throw new TelegramError(method, "rejected");
+    let response: Response;
+    try {
+      response = await send(`${base}/file/bot${token}/${segments.map(encodeURIComponent).join("/")}`, { method: "GET", redirect: "error" });
+    } catch {
+      // Whatever the fetch said may hold the address: only the kind is kept.
+      throw new TelegramError(method, "network");
+    }
+    if (!response.ok) throw new TelegramError(method, response.status === 401 ? "unauthorized" : response.status === 429 ? "rate_limited" : response.status >= 500 ? "server" : "rejected");
+    const bytes = await bytesUpTo(response, mostBytes);
+    if (bytes === "too_big") throw new TelegramError(method, "rejected");
+    if (bytes === "broken") throw new TelegramError(method, "network");
+    return bytes;
   }
 
   // Link previews off on every message: a preview is a fetch of a link nobody approved, by Telegram's servers.
@@ -146,5 +188,7 @@ export function telegramApi(token: string, options: { readonly base?: string; re
     leaveChat: async (chatId) => {
       await call("leaveChat", { chat_id: chatId });
     },
+    getFile,
+    downloadFile,
   };
 }

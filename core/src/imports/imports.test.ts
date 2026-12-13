@@ -192,6 +192,7 @@ describe("the preview", () => {
   it("warns, where a bot's token is asked about, that the other app may still be using the bot (4a's review, the trap)", async () => {
     const plan = await madePlan();
     expect(keyNote(plan, { kind: "telegram_token" })).toBe("OpenClaw may still be using this bot. Stop OpenClaw first, or keep this bot for OpenClaw and make a new one for hubnx Agent.");
+    expect(keyNote(plan, { kind: "discord_token" })).toBe("OpenClaw may still be using this bot. Stop OpenClaw first, or keep this bot for OpenClaw and make a new one for hubnx Agent.");
     expect(keyNote(plan, { kind: "model_key", route: "anthropic" })).toBeNull();
   });
 

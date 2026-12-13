@@ -1,8 +1,10 @@
 // Keys another app keeps that hubnx Agent can use (docs/port/imports.md › 7): API keys for a route hubnx Agent has, and a
-// Telegram bot token, found by name and read again only after the person's yes. What every source's reader shares;
+// Telegram or Discord bot token, found by name and read again only after the person's yes. What every source's reader shares;
 // each source's own places (OpenClaw's sign-in stores, say) are in its own module.
 
+import { looksLikeDiscordToken } from "../channels/discord/index.ts";
 import type { ModelRoute } from "../models/index.ts";
+import { secretNames } from "../running/settings.ts";
 import type { KeyFound } from "./plan.ts";
 import { plainText, readSourceFile } from "./source-files.ts";
 
@@ -24,8 +26,28 @@ export function routeOfProvider(id: string): ModelRoute | null {
 }
 
 export function keyLabel(key: KeyFound): string {
-  return key.kind === "telegram_token" ? "Your Telegram bot's token" : `Your ${keyProviders.find((provider) => provider.route === key.route)?.title ?? key.route} API key`;
+  if (key.kind === "telegram_token") return "Your Telegram bot's token";
+  if (key.kind === "discord_token") return "Your Discord bot's token";
+  return `Your ${keyProviders.find((provider) => provider.route === key.route)?.title ?? key.route} API key`;
 }
+
+/**
+ * Where a key is kept once the person says yes: the one place the window and the command both ask, and what tells
+ * whether a company's (or a bot's) key is already here. One per route, one per chat.
+ */
+export function secretNameOfKey(key: KeyFound): string {
+  switch (key.kind) {
+    case "model_key":
+      return secretNames.modelKey(key.route);
+    case "telegram_token":
+      return secretNames.telegramToken;
+    case "discord_token":
+      return secretNames.discordToken;
+  }
+}
+
+/** A Discord bot token has a shape; a value that lacks it (a placeholder, "x") isn't offered as one. */
+export const plausibleDiscordToken = (value: string | null): boolean => value !== null && looksLikeDiscordToken(value);
 
 /** Where a key was found, in the reader's own terms: kept in the plan instead of the key. */
 export type KeyPlace =
@@ -61,6 +83,7 @@ export function keysInEnvFile(text: string, path: string, from: string): FoundKe
     if (name) found.push({ key: { kind: "model_key", route: provider.route }, place: { kind: "env_file", path, name }, from });
   }
   if (plainText(values.get("TELEGRAM_BOT_TOKEN")) !== null) found.push({ key: { kind: "telegram_token" }, place: { kind: "env_file", path, name: "TELEGRAM_BOT_TOKEN" }, from });
+  if (plausibleDiscordToken(plainText(values.get("DISCORD_BOT_TOKEN")))) found.push({ key: { kind: "discord_token" }, place: { kind: "env_file", path, name: "DISCORD_BOT_TOKEN" }, from });
   return found;
 }
 

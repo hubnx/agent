@@ -29,7 +29,7 @@ const signal = new AbortController().signal;
 
 function windowAndGuard() {
   const shown: Extract<WindowEvent, { type: "entry" }>["entry"][] = [];
-  const app = appChannel({ dataFolder: folder, onMessage: async () => "answered", onEvent: (event) => event.type === "entry" && event.entry.kind === "card" && shown.push(event.entry), onProblem: () => undefined });
+  const app = appChannel({ dataFolder: folder, attachments: { toolsFolder: `${folder}-files`, timeZone: "UTC" }, onMessage: async () => "answered", onEvent: (event) => event.type === "entry" && event.entry.kind === "card" && shown.push(event.entry), onProblem: () => undefined });
   const logged: LogEvent[] = [];
   let clock = new Date("2026-12-08T09:00:00Z").getTime();
   const guardWith = (askPerson: AskPerson) =>

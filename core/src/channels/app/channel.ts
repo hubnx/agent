@@ -3,7 +3,10 @@
 // process; the window reaches it through the app (`app/core/`), which passes `say`, `answer` and the events along.
 
 import { randomBytes } from "node:crypto";
+import type { UserPart } from "../../models/index.ts";
 import type { AskedCard, PersonAnswer } from "../../agent/guard.ts";
+import { readAttachments, type Attachment } from "../attachments.ts";
+import { saveAttachments, type SavedAttachment } from "../saved-attachments.ts";
 import { appChannelName, type Asking, type CardOutcome, type Channel, type IncomingMessage, type MessageOutcome, type Receipt, type SaidElsewhere, type TellExtras } from "../channel.ts";
 import { threadFile, type ThreadEntry } from "./thread.ts";
 
@@ -43,6 +46,8 @@ function reasonGiven(reason: unknown): string | null {
 
 export type AppChannelOptions = {
   readonly dataFolder: string;
+  /** Where the files the person sends are kept (the files folder), and the zone that dates their folder. */
+  readonly attachments: { readonly toolsFolder: string; readonly timeZone: string };
   readonly onMessage: (message: IncomingMessage) => Promise<MessageOutcome>;
   /** To the window, if one is open; the thread file keeps everything for the next one. */
   readonly onEvent: (event: WindowEvent) => void;
@@ -79,7 +84,16 @@ export function appChannel(options: AppChannelOptions) {
     }
   }
 
-  const message = (by: "person" | "surehand", text: string, via: string | null, receipt?: Receipt): ThreadEntry => ({ kind: "message", id: newId(), at: now().toISOString(), by, text, via, ...(receipt ? { receipt } : {}) });
+  const message = (by: "person" | "surehand", text: string, via: string | null, receipt?: Receipt, attachments: readonly SavedAttachment[] = []): ThreadEntry => ({
+    kind: "message",
+    id: newId(),
+    at: now().toISOString(),
+    by,
+    text,
+    via,
+    ...(receipt ? { receipt } : {}),
+    ...(attachments.length > 0 ? { attachments } : {}),
+  });
 
   /** A card's outcome, shown and kept. */
   function settle(entry: Extract<ThreadEntry, { kind: "card" }>, outcome: CardOutcome): void {
@@ -157,12 +171,31 @@ export function appChannel(options: AppChannelOptions) {
     closing(): void {
       stopping = true;
     },
-    /** The person typed this in the window; resolves when its turn has ended. */
-    async say(text: string): Promise<void> {
+    /**
+     * The person typed this in the window, with files if they added any; resolves when its turn has ended. Each file is
+     * read for the AI and kept in the files folder; one that can't be taken is said, in one plain line, and the rest go on.
+     */
+    async say(text: string, files: readonly Attachment[] = []): Promise<void> {
       const trimmed = text.trim();
-      if (trimmed === "") return;
-      await add(message("person", trimmed, null));
-      const outcome = await options.onMessage({ content: [{ type: "text", text: trimmed }], sentAt: now(), edited: false, outsideContent: null });
+      if (trimmed === "" && files.length === 0) return;
+      const read = await readAttachments(files);
+      let saved: SavedAttachment[] = [];
+      let notSaved: string | null = null;
+      try {
+        saved = await saveAttachments({ dataFolder: options.dataFolder, ...options.attachments }, read.taken, now());
+      } catch (error) {
+        // The AI still has the files in this message; only the copy for later is missing, and the person is told.
+        const why = error instanceof Error ? error.message : "hubnx Agent couldn't keep the files";
+        console.error(`surehand_attachment_not_saved: ${why}`);
+        notSaved = `${why.replace(/\.$/, "")}. They were read for this message, but hubnx Agent can't open them again later.`;
+      }
+      await add(message("person", trimmed, null, undefined, saved));
+      if (read.refusal) await tell(read.refusal);
+      if (notSaved) await tell(notSaved);
+      // Nothing left to answer: every file was refused and no words came with them.
+      if (trimmed === "" && read.parts.length === 0) return;
+      const content: UserPart[] = [...(trimmed === "" ? [] : [{ type: "text" as const, text: trimmed }]), ...read.parts];
+      const outcome = await options.onMessage({ content, sentAt: now(), edited: false, outsideContent: read.outsideContent });
       if (outcome === "kept_for_restart") await tell("hubnx Agent was closing, so this wasn't answered: send it again once hubnx Agent is running.");
     },
     /**

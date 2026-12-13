@@ -1,8 +1,8 @@
 # Step 7's gate (docs/decisions/v1-step7.md › Built in order, 1), before anything is built: Microsoft's sandbox (MXC's
 # ProcessContainer, @microsoft/mxc-sdk 1.1.0) runs hubnx Agent's kind of command with hubnx Agent's rules on GitHub's free
 # Windows 11 runner (25H2, above MXC's floor). scripts/mxc-gate.ts on this machine's own arm64 Node, then on x64 Node
-# under emulation, as hubnx Agent's Windows build is x64. Started by hand only (`gh workflow run windows-mxc-gate.yml`):
-# the minutes come from the org's included usage, shared with hubnx's own CI (about 15 minutes a run).
+# under emulation, as hubnx Agent's Windows build is x64. Started by hand only, in the public repository
+# (`gh workflow run windows-mxc-gate.yml -R hubnx/agent`; about 15 minutes a run).
 name: Windows MXC gate
 
 on:
@@ -19,6 +19,9 @@ defaults:
 
 jobs:
   gate:
+    # In a public repository only, where GitHub's standard runners are free; a private copy's run is skipped, since
+    # the organization's private minutes are 2,000 a month and Windows counts twice.
+    if: github.event.repository.visibility == 'public'
     runs-on: windows-11-arm
     timeout-minutes: 20
     steps:

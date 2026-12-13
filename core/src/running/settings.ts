@@ -103,7 +103,7 @@ export function isQuietHours(hours: unknown): hours is QuietHours {
 }
 
 /** Where each secret lives in the keychain. */
-export const secretNames = { modelKey: (route: ModelRoute) => `model-key-${route}`, chatgptSignIn: "chatgpt-sign-in", telegramToken: "telegram-token", emailPassword: "email-password", calendarSecret: "calendar-secret" } as const;
+export const secretNames = { modelKey: (route: ModelRoute) => `model-key-${route}`, chatgptSignIn: "chatgpt-sign-in", telegramToken: "telegram-token", discordToken: "discord-token", emailPassword: "email-password", calendarSecret: "calendar-secret" } as const;
 
 /** The model a schedule's run uses: the one chosen for schedules, else the company's lowest-cost one, else the conversation's. */
 export function scheduleModelOf(settings: Pick<Settings, "route" | "model" | "scheduleModel">): string {

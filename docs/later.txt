@@ -1,0 +1,6 @@
+# Features merged to main but not in the released download yet, one a line: the version it ships in, then the phrases
+# that name it, split by "|". Example: 0.3.0 | Discord
+#
+# A feature gets its line when it merges; its line comes off once its version is released (the check says which).
+# Until then, public words (the README, the site, the store listing, a video) that name it must also name its version,
+# or `node scripts/public-words.mjs` fails: it runs in `pnpm test` and before each release and upload.

@@ -14,5 +14,6 @@ export { contextModelName, ollamaModels, ollamaPlace, pullOllamaModel, ollamaMod
 export { lmStudioModels, usableLmStudioModels, withLmStudioContext, type LmStudioModel } from "./lm-studio.ts";
 export { knownWithoutGraphicsChip, noteLocalSpeed, readLocalSpeeds, slowReplySeconds, slowReplySecondsUnplaced, strongerQuickHere, withLocalSpeed, type LocalSpeeds, type Place, type SpeedSample } from "./local-speed.ts";
 export { openRouterCatalog, type CatalogModel } from "./openrouter.ts";
+export { cannotSeePicturesWords, pictureRefusal, seesPictures, type PictureSight } from "./sees-pictures.ts";
 export { chatGPTPlanModels, type PlanModel } from "./chatgpt-models.ts";
 export type { WebSource } from "./types.ts";

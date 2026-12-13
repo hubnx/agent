@@ -12,6 +12,8 @@ export const fixtureKeys = {
   anthropic: "sk-ant-api03-fixture0000000000000000000000",
   openai: "sk-proj-fixture1111111111111111111111111111",
   telegram: "7000000001:AAFixtureTokenFixtureTokenFixture00",
+  /** The shape of a Discord bot token (a base64 id, a time, a signature), made up. */
+  discord: ["MTIzNDU2Nzg5MDEyMzQ1Njc4", "GfixTr", "fixturefixturefixturefixture00"].join("."),
 } as const;
 
 /** What the importer must find, for the proof's sums. */

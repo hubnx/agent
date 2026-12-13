@@ -9,11 +9,15 @@ import type { IncomingMessage } from "../channel.ts";
 import { appChannel, type WindowEvent } from "./channel.ts";
 
 let folder: string;
+// The files folder, beside the data folder as the app keeps them.
+let files: string;
 beforeEach(async () => {
   folder = await mkdtemp(join(tmpdir(), "surehand-app-channel-"));
+  files = `${folder}-files`;
 });
 afterEach(async () => {
   await rm(folder, { recursive: true, force: true });
+  await rm(files, { recursive: true, force: true });
 });
 
 const card: AskedCard = { tool: "send_email", summary: "Send an email to Ann", object: "an email to Ann", facts: [], content: "Lunch at one?", recipient: "ann@example.com", costUsd: null, undoable: false, cameAfter: null, yes: "Send", no: "Don't send", done: "Sent", notDone: "Not sent", offerAlways: "Always send to Ann", callId: "call-1", answerBy: "2026-11-14T17:29:00Z", timeZone: "America/Los_Angeles", source: { kind: "person", at: "2026-11-14T17:14:00Z", words: "email Ann about lunch" } };
@@ -25,6 +29,7 @@ function opened(answer: (message: IncomingMessage) => Promise<"answered" | "kept
   const received: IncomingMessage[] = [];
   const channel = appChannel({
     dataFolder: folder,
+    attachments: { toolsFolder: files, timeZone: "UTC" },
     onMessage: async (message) => {
       received.push(message);
       return answer(message);

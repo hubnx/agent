@@ -4,6 +4,7 @@
 
 import type { EmailProviderId, ServerSettings } from "@surehand/core/email";
 import type { CardChoice, ThreadEntry } from "@surehand/core/channels/app";
+import type { Attachment } from "@surehand/core/channels/attachment-rules";
 import type { KeyedChoice, ModelRoute, TierChoice } from "@surehand/core/models";
 import type { Assistant, AssistantChange, LiveSettings, LogRow, QuietHours, Status } from "@surehand/core/running";
 import type { ClockStyle, ManageResult, ScheduleView } from "@surehand/core/schedules";
@@ -64,6 +65,15 @@ export type TelegramStatus =
   | { readonly kind: "not_connected" }
   /** `reached`: false when Telegram couldn't be asked the bot's name just now, so a live link can't be made (app 21). */
   | { readonly kind: "connected"; readonly bot: string; readonly paired: boolean; readonly reached: boolean; readonly pairing: { readonly link: string; readonly expiresAt: string } | null };
+
+/**
+ * Discord in the app (docs/decisions/0.3-features.md › 3), as Telegram's, but a code to send the bot and an invitation to a
+ * server instead of a link to scan. `invite`: where the bot is added to a server; null when Discord couldn't be asked
+ * the bot's id just now (`reached`). `pairedWith`: the person's Discord name as it was when they paired.
+ */
+export type DiscordStatus =
+  | { readonly kind: "not_connected" }
+  | { readonly kind: "connected"; readonly bot: string; readonly paired: boolean; readonly pairedWith: string | null; readonly reached: boolean; readonly invite: string | null; readonly pairing: { readonly code: string; readonly expiresAt: string } | null };
 
 /** What "Choose your AI" offers on this computer. */
 export type AiChoices = {
@@ -149,7 +159,8 @@ export type ScheduleAction = (typeof scheduleActions)[number];
 
 export type WindowRequest =
   | { readonly method: "thread" }
-  | { readonly method: "say"; readonly text: string }
+  /** `files`: the person's attachments, as chosen and scaled in the window (`AttachedFile` without its thumbnail); the core says what it can't take. */
+  | { readonly method: "say"; readonly text: string; readonly files?: readonly Attachment[] }
   /** `reason`: what the person wrote with a no ("No, because…"), passed to the AI. */
   | { readonly method: "answer_card"; readonly cardId: string; readonly choice: CardChoice; readonly reason?: string }
   /** Stops whatever is working, as the menu bar's Stop does: the turn under way and any schedule's run. */
@@ -171,6 +182,7 @@ export type WindowRequest =
   /** The person moved on from a choice still waiting (a ChatGPT sign-in in the browser): it's ended. */
   | { readonly method: "cancel_choice" }
   | { readonly method: "telegram_status" }
+  | { readonly method: "discord_status" }
   /** Settings › Email (v1-step5.md › 5a). */
   | { readonly method: "email_status" }
   /** A mailbox connected with an app password: both servers' sign-ins checked first. Servers only for "Another provider". */
@@ -184,6 +196,10 @@ export type WindowRequest =
   | { readonly method: "telegram_connect"; readonly token: string }
   | { readonly method: "telegram_new_link" }
   | { readonly method: "telegram_disconnect" }
+  /** A bot's token from Discord's developer portal: checked with Discord, kept like a key, then a code to send the bot. */
+  | { readonly method: "discord_connect"; readonly token: string }
+  | { readonly method: "discord_new_code" }
+  | { readonly method: "discord_disconnect" }
   /** A day of the log, YYYY-MM-DD in the person's zone; null for today (v1-step3.md › 3a). */
   | { readonly method: "log"; readonly day: string | null }
   /** The Schedules sheet (v1-step3.md › 3b): the list, and the person's own actions on one, none of them a card. */
@@ -250,6 +266,7 @@ export type WindowAnswers = {
   readonly openrouter_models: readonly TierOffer[];
   readonly cancel_choice: null;
   readonly telegram_status: TelegramStatus;
+  readonly discord_status: DiscordStatus;
   readonly email_status: EmailStatus;
   readonly email_connect: EmailStatus;
   readonly email_disconnect: EmailStatus;
@@ -259,6 +276,9 @@ export type WindowAnswers = {
   readonly telegram_connect: TelegramStatus;
   readonly telegram_new_link: TelegramStatus;
   readonly telegram_disconnect: TelegramStatus;
+  readonly discord_connect: DiscordStatus;
+  readonly discord_new_code: DiscordStatus;
+  readonly discord_disconnect: DiscordStatus;
   /** `earlier`: the day before, to load next. */
   /** `title`: the day as a heading, "Monday, November 16", in the computer's region's order. */
   readonly log: { readonly day: string; readonly title: string; readonly today: boolean; readonly rows: readonly LogRow[]; readonly earlier: string | null };
@@ -277,8 +297,8 @@ export type WindowAnswers = {
   /** `until`: for a line forgotten, the last day it can be put back ("17 December"). */
   readonly memory_change: { readonly kind: "done"; readonly changeId: string; readonly until: string | null } | { readonly kind: "refused"; readonly reason: string };
   readonly memory_undo: { readonly kind: "done" } | { readonly kind: "refused"; readonly reason: string };
-  /** `words`: "3 past conversations and hubnx Agent's record of changes"; `telegram`: a chat whose copies stay there. */
-  readonly memory_copies: { readonly found: readonly FoundCopyView[]; readonly words: string; readonly telegram: boolean; readonly notSearched: readonly string[] };
+  /** `words`: "3 past conversations and hubnx Agent's record of changes"; `chats`: the chats (Telegram, Discord) whose copies stay there. */
+  readonly memory_copies: { readonly found: readonly FoundCopyView[]; readonly words: string; readonly chats: readonly ("Telegram" | "Discord")[]; readonly notSearched: readonly string[] };
   /** The line after: "Forgotten in memory, 3 past conversations and hubnx Agent's record of changes." */
   readonly memory_delete_copies: string;
   /** `suggestion`: a name the person gave another assistant (OpenClaw's), offered, never put in place by itself. */
@@ -367,6 +387,19 @@ export type AppRequest =
   | { readonly method: "remove_key"; readonly route: ModelRoute }
   /** hubnx Agent's folder in Finder: the main process reads which folder itself, never taking a path from the window. */
   | { readonly method: "show_folder" }
+  /**
+   * The paperclip: the system's file picker, for at most `room` more files (the places left in the message), each read and,
+   * for a picture, scaled here, in the main process. A check run gives the files instead of the dialog.
+   */
+  | { readonly method: "choose_attachments"; readonly room: number }
+  /** Files pasted or dropped into the window: pictures scaled the same way, whatever else passed on as it is. */
+  | { readonly method: "prepare_attachments"; readonly files: readonly Attachment[] }
+  /**
+   * A thread chip pressed, with what the thread recorded of the file: a picture or a PDF opens as a fresh copy and any other
+   * kind is shown in its folder, but only while the file's bytes still match `sha256`. `savedPath` is checked here against
+   * the files folder's "From chats".
+   */
+  | { readonly method: "open_attachment"; readonly savedPath: string; readonly sha256: string }
   /** Settings › About's Check for updates. */
   | { readonly method: "check_updates" }
   /** The update line's Restart to update: now if nothing runs and no card waits, else once that's so. */
@@ -389,9 +422,15 @@ export type AppRequest =
 export type RemovalItem = { readonly id: string; readonly label: string; readonly bytes: number | null; readonly choice: "always" | "ticked" | "left_alone"; readonly note: string | null };
 export type RemovalPlan = { readonly items: readonly RemovalItem[]; readonly outside: readonly string[] };
 
+/** A file ready to send, with a small picture of it for its chip when it is a picture (a data URL: the page loads only its own files and data). */
+export type AttachedFile = Attachment & { readonly thumbnail: string | null };
+
+/** The files taken from a pick, a paste or a drop, and the one plain line for those that weren't (null when every one was). */
+export type AttachmentsAdded = { readonly files: readonly AttachedFile[]; readonly refusal: string | null };
+
 /** What each of the main process's requests answers: only choosing a picture says something (whether one was chosen). */
 export type AppAnswers = {
-  readonly [Method in AppRequest["method"]]: Method extends "choose_picture" | "choose_import_file" ? boolean : Method extends "check_updates" ? UpdateCheck : Method extends "restart_to_update" ? "restarting" | "when_done" : Method extends "removal_plan" ? RemovalPlan : Method extends "remove_everything" ? { readonly lastStep: string } : Method extends "feedback_log" ? ShownLog : Method extends "send_feedback" ? "sent" | "too_many" | "refused" | "unreachable" | "too_short" | "log_not_shown" : void;
+  readonly [Method in AppRequest["method"]]: Method extends "choose_picture" | "choose_import_file" ? boolean : Method extends "choose_attachments" | "prepare_attachments" ? AttachmentsAdded : Method extends "check_updates" ? UpdateCheck : Method extends "restart_to_update" ? "restarting" | "when_done" : Method extends "removal_plan" ? RemovalPlan : Method extends "remove_everything" ? { readonly lastStep: string } : Method extends "feedback_log" ? ShownLog : Method extends "send_feedback" ? "sent" | "too_many" | "refused" | "unreachable" | "too_short" | "log_not_shown" : void;
 };
 
 /** The app's own settings, kept by the main process. */

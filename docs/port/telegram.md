@@ -79,7 +79,7 @@ messages before a time may not have arrived; a late message is answered with its
 **6. Plain, safe messages.** HTML with `<`, `>`, `&` escaped, sent again as plain text if Telegram refuses it;
 split at 4,096 characters on paragraph breaks, never inside a tag; very long replies as a file. Link previews are
 off on every message (a preview is a fetch nobody approved). The typing indicator is renewed while hubnx Agent works.
-Files up to 20 MB are taken after the sender check; voice notes get "not supported yet", never silence. A
+Photos and files up to 20 MB are taken after the sender check (0.3, `docs/decisions/0.3-features.md` › 1); voice notes and anything else get a plain line, never silence. A
 scheduled run's reply enters the chat marked as that run's.
 
 **7. No groups in v0.** Setup turns off joining groups in BotFather; a bot added to a group leaves it and tells
@@ -115,7 +115,7 @@ delivered, a crash mid-turn losing nothing, a 429 and a 409 handled.
   refused HTML is resent plain; a 429's wait is kept; a second poller is told once; a group is left; a message
   whose turn a crash cut off is handled after the restart; a card counts only the person's tap in their chat for a
   choice it offered, refuses a stranger's, a forwarded copy's and a second tap, withdraws when no longer needed.
-- Not yet: files and pictures are answered "not supported yet" (written down as debt).
+- Pictures and files came in 0.3 (part 1b, `core/src/channels/telegram/files.ts`); step 8 itself answered them "not supported yet".
 
 **8b (2026-11-13): the headless command, `cli/`.**
 - `hubnx-agent setup` (route, model, monthly cap, tools folder; a key typed without echo into the keychain),

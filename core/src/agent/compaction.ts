@@ -185,7 +185,8 @@ function previousSummary(series: Series): string {
 function quotesFrom(earlier: readonly string[], summarized: readonly Message[]): string[] {
   const fresh = summarized.flatMap((message) => {
     if (message.role !== "user") return [];
-    const text = message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join(" ");
+    // A file's words and a forwarded message's aren't the person's: a link in one quoted here would become theirs.
+    const text = message.content.flatMap((part) => (part.type === "text" && part.cameFrom === undefined ? [part.text] : [])).join(" ");
     // The time line each message opens with isn't the person's words.
     const words = text.replace(/^\[[^\]]*\]\s*/, "").replace(/\s+/g, " ").trim();
     return words === "" ? [] : [clip(words, quoteLimit)];

@@ -12,12 +12,12 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { applyImport, importFolder, importSources, importsFolder, keyNote, memoryQuestion, readPlan, readTicks, renderPreview, savePlan, undoImport, type ItemOutcome, type KeyFound, type SourceName } from "@surehand/core/imports";
+import { applyImport, importFolder, importSources, importsFolder, keyNote, memoryQuestion, readPlan, readTicks, renderPreview, savePlan, secretNameOfKey, undoImport, type ItemOutcome, type KeyFound, type SourceName } from "@surehand/core/imports";
 import { roomLeft } from "@surehand/core/memory";
 import type { SecretStore } from "@surehand/core/safety";
 import { checkFolders } from "@surehand/core/tools";
 import { ask, readPasted } from "./ask.ts";
-import { readSettings, secretNames, writeSettings, type Settings } from "@surehand/core/running";
+import { readSettings, writeSettings, type Settings } from "@surehand/core/running";
 
 type ImportContext = {
   readonly dataFolder: string;
@@ -103,7 +103,7 @@ export async function applyNamed(context: ImportContext, given: string | undefin
     timeZone: context.settings.timeZone,
     readKeys: (locators) => source.readKeys(plan, locators, join(importsFolder(context.dataFolder), ".reading")),
     keepKey: async (key: KeyFound, label: string, value: string) => {
-      const name = key.kind === "telegram_token" ? secretNames.telegramToken : secretNames.modelKey(key.route);
+      const name = secretNameOfKey(key);
       if (await context.secrets.get(name)) return "already_kept";
       const note = keyNote(plan, key);
       const yes = (await answer(`${note ? `${note}\n` : ""}Keep ${label} in this computer's keychain for hubnx Agent? Type "yes" to keep it: `)).toLowerCase() === "yes";

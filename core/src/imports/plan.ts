@@ -32,7 +32,7 @@ export type SourceFile = {
 };
 
 /** A key hubnx Agent uses, found in the source: named in the preview, never shown, read again only after its yes. */
-export type KeyFound = { readonly kind: "model_key"; readonly route: ModelRoute } | { readonly kind: "telegram_token" };
+export type KeyFound = { readonly kind: "model_key"; readonly route: ModelRoute } | { readonly kind: "telegram_token" } | { readonly kind: "discord_token" };
 
 /** What an item becomes when it's brought in. */
 export type Becomes =

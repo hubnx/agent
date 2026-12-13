@@ -4,7 +4,7 @@
 // so, or says why not.
 import { clockWords } from "@surehand/core/schedules";
 import { tierCost, tierName, tierSpeed, words } from "../shared/words.ts";
-import type { AppSettings, CalendarStatus, CoreSettings, EmailStatus, SurehandBridge, TelegramStatus } from "../shared/protocol.ts";
+import type { AppSettings, CalendarStatus, CoreSettings, DiscordStatus, EmailStatus, SurehandBridge, TelegramStatus } from "../shared/protocol.ts";
 import { calendarView } from "./calendar-view.ts";
 import { removalView } from "./removal-view.ts";
 import { feedbackView } from "./feedback-view.ts";
@@ -12,6 +12,7 @@ import { emailView } from "./email-view.ts";
 import { anyModelPicker } from "./any-model-view.ts";
 import { assistantSection } from "./assistant-view.ts";
 import { button, element } from "./dom.ts";
+import { discordView } from "./discord-view.ts";
 import { telegramView } from "./telegram-view.ts";
 
 const hours = Array.from({ length: 24 }, (_, hour) => hour);
@@ -298,6 +299,30 @@ export function settingsView(dialog: HTMLDialogElement, surehand: SurehandBridge
     );
   }
 
+  /** Discord, as Telegram's: connect a bot and pair it, or the bot paired, with Disconnect (0.3 item 3). */
+  function discordSection(status: DiscordStatus): HTMLElement {
+    const open = (now: DiscordStatus) => discordView(dialog, surehand, openLink, () => void render(), now);
+    if (status.kind === "not_connected") return section(words.discord.title, element("p", { className: "settings-help", textContent: words.discord.what }), element("div", { className: "settings-actions" }, button(words.discord.connect, () => open(status))));
+    const said = feedback();
+    const disconnect = button(words.discord.disconnect, () => {
+      disconnect.disabled = true;
+      void surehand.request({ method: "discord_disconnect" }).then(
+        () => void render(),
+        (error: unknown) => {
+          disconnect.disabled = false;
+          said.say(fail(error), "failed");
+        },
+      );
+    });
+    return section(
+      words.discord.title,
+      element("p", { className: "settings-value", textContent: status.paired ? words.discord.connected(status.bot, status.pairedWith ?? words.discord.you) : words.discord.notPaired(status.bot) }),
+      element("div", { className: "settings-actions" }, status.paired ? null : button(words.discord.pair, () => open(status), "primary"), disconnect),
+      element("p", { className: "settings-help", textContent: words.discord.disconnectHelp }),
+      said.line,
+    );
+  }
+
   function quietSection(core: CoreSettings): HTMLElement {
     const said = feedback();
     const choose = (id: string, selected: number) => element("select", { id }, ...hours.map((hour) => element("option", { value: String(hour), textContent: hourLabel(hour), selected: hour === selected })));
@@ -329,10 +354,11 @@ export function settingsView(dialog: HTMLDialogElement, surehand: SurehandBridge
     let core: CoreSettings;
     let app: AppSettings;
     let telegram: TelegramStatus;
+    let discord: DiscordStatus;
     let email: EmailStatus | null;
     let calendar: CalendarStatus | null;
     try {
-      [core, app, telegram, email, calendar] = await Promise.all([surehand.request({ method: "settings" }), surehand.appSettings(), surehand.request({ method: "telegram_status" }).catch((): TelegramStatus => ({ kind: "not_connected" })), surehand.request({ method: "email_status" }).catch((): EmailStatus | null => null), surehand.request({ method: "calendar_status" }).catch((): CalendarStatus | null => null)]);
+      [core, app, telegram, discord, email, calendar] = await Promise.all([surehand.request({ method: "settings" }), surehand.appSettings(), surehand.request({ method: "telegram_status" }).catch((): TelegramStatus => ({ kind: "not_connected" })), surehand.request({ method: "discord_status" }).catch((): DiscordStatus => ({ kind: "not_connected" })), surehand.request({ method: "email_status" }).catch((): EmailStatus | null => null), surehand.request({ method: "calendar_status" }).catch((): CalendarStatus | null => null)]);
     } catch (error) {
       // Never nothing: why, and the way to another AI (step 2's review, app 1).
       dialog.replaceChildren(
@@ -365,6 +391,7 @@ export function settingsView(dialog: HTMLDialogElement, surehand: SurehandBridge
         emailSection(email),
         calendarSection(calendar),
         telegramSection(telegram),
+        discordSection(discord),
         quietSection(core),
         section(words.settings.notificationsTitle, toggle(words.settings.notifications, app.notifications === "on", (on) => surehand.app({ method: "notifications", choice: on ? "on" : "not_now" }))),
         section(words.settings.awakeTitle, element("p", { className: "settings-help", textContent: words.settings.awakeWhileWorking }), toggle(words.settings.awakeForSchedules, app.awakeForSchedules, (on) => surehand.app({ method: "awake_for_schedules", on }), words.settings.awakeForSchedulesHelp)),

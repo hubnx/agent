@@ -12,8 +12,15 @@ export type ToolSpec = {
   readonly inputSchema: JsonSchema;
 };
 
+/**
+ * Where words that aren't the person's own came from: a file they sent, or a message they forwarded. `named` is how a
+ * card names it ("the file “report.pdf”"). Their links and addresses are outside ones, as an email's are.
+ */
+export type WordsFrom = { readonly kind: "file" | "forwarded message"; readonly named: string };
+
+/** A part of a message to the AI. Text with a `cameFrom` isn't the person's own; the person's own words have none. */
 export type UserPart =
-  | { readonly type: "text"; readonly text: string }
+  | { readonly type: "text"; readonly text: string; readonly cameFrom?: WordsFrom }
   | { readonly type: "image"; readonly mediaType: string; readonly base64: string };
 
 export type ToolCall = {

@@ -768,8 +768,8 @@ button.email-provider[aria-checked="true"] {
   transition: outline-color 1.2s;
 }
 
-/* Telegram's pairing: BotFather's steps in order, then the QR code centered on its own white square. */
-.telegram-steps {
+/* A chat bot's steps in order (Telegram's BotFather, Discord's developer portal); Telegram's pairing then centers its QR code on its own white square. */
+.bot-steps {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -777,8 +777,8 @@ button.email-provider[aria-checked="true"] {
   padding-left: 20px;
 }
 
-.telegram-steps p,
-.telegram-steps label {
+.bot-steps p,
+.bot-steps label {
   display: block;
   margin: 0 0 6px;
 }
@@ -1646,6 +1646,13 @@ button.back {
 
 .composer {
   display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The paperclip, the box and Send share the box's edges: the bottom row when the box grows. */
+.composer-row {
+  display: flex;
   align-items: flex-end;
   gap: 8px;
 }
@@ -1669,6 +1676,146 @@ button.back {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* A file dragged over the window: the box shows it is where it goes. */
+.composer-bar.dropping textarea {
+  border-style: dashed;
+  border-color: var(--accent);
+}
+
+/* Pictures and files with a message: a chip each above the box (name, size, × to remove), and in the conversation the
+   chips a sent message kept (a button that opens a picture or a PDF, or shows any other file in its folder). Every chip
+   is one height, so a row of them reads as one. */
+.attached,
+.message-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.message-files {
+  justify-content: flex-end;
+  margin-bottom: 6px;
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 48px;
+  padding: 0 2px 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+}
+
+/* In the conversation the chip is the whole button, so its right edge matches its left. */
+button.chip {
+  padding-right: 12px;
+}
+
+.chip-thumb,
+.chip-glyph {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+}
+
+.chip-thumb {
+  object-fit: cover;
+  border: 1px solid var(--border);
+  background: var(--background);
+}
+
+.chip-glyph {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--muted);
+}
+
+/* The glyphs are drawn with the page's own color, so both themes read them. */
+.chip-glyph::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  mask: var(--glyph) center / contain no-repeat;
+}
+
+.chip-glyph.file {
+  --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5'/%3E%3C/svg%3E");
+}
+
+.chip-glyph.picture {
+  --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='4.5' width='17' height='15' rx='2'/%3E%3Ccircle cx='9' cy='10' r='1.6'/%3E%3Cpath d='M4 17l5-5 4 4 2-2 5 5'/%3E%3C/svg%3E");
+}
+
+.chip-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.chip-name {
+  max-width: 220px;
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chip-size {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* A phone's few lines of height: the chips scroll sideways in one row instead of stacking above the box. */
+@media (max-width: 520px) {
+  .attached {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    /* The chip cut at the edge says there are more; a scrollbar beside the box would only add a line. */
+    scrollbar-width: none;
+  }
+
+  .attached .chip {
+    flex: none;
+    max-width: 85%;
+  }
+}
+
+/* A 44 px target inside a 48 px chip. */
+.chip-remove {
+  flex: none;
+  width: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.chip-remove:hover:not(:disabled) {
+  color: var(--text);
+}
+
+/* Inside its box: a ring outside it would be cut off where the chips scroll. */
+.chip-remove:focus-visible {
+  outline-offset: -2px;
 }
 
 /* Ticks and choices in the brand's green, not the browser's blue (4a's review). */
@@ -1964,3 +2111,19 @@ input[type="radio"] {
 #feedback-email { box-sizing: border-box; width: 100%; margin-bottom: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); color: var(--text); font: inherit; }
 #feedback-message { min-height: 6rem; resize: vertical; }
 .feedback-log { max-height: 220px; margin: 6px 0; padding: 8px 10px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; color: var(--muted); font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Discord's pairing code: what the person types into a message, so it reads at a glance and selects whole. */
+.pairing-code {
+  margin: 0 0 6px;
+  padding: 10px 14px;
+  width: fit-content;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  user-select: all;
+}

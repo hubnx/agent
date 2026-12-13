@@ -124,6 +124,11 @@ export type LogEvent =
       readonly message: string;
       readonly usage: Usage | null;
       readonly cost: CallCost | null;
+      /**
+       * The service refused the request over a picture in it (an AI only tried, not known to see pictures): the
+       * pictures are left out of the conversation from here, so the next message isn't refused for the same one.
+       */
+      readonly refusedPictures?: true;
     }
   /** A last line a crash cut short, removed before the next turn. Its text is kept here: if it was a billed reply, its cost is in it. */
   | { readonly type: "log_repaired"; readonly at: string; readonly droppedText: string }
@@ -244,11 +249,20 @@ export function currentSeries(events: readonly LogEvent[]): Series | null {
         // Anthropic's signed thinking and OpenAI's encrypted reasoning are the old model's alone.
         messages = messages.map((message) => (message.role === "assistant" && message.replay ? withoutReplay(message) : message));
         break;
+      case "model_call_failed":
+        // Failed calls are for the spending cap, not the model; except that a refused picture is never sent again.
+        if (event.refusedPictures) messages = messages.map(withoutPictures);
+        break;
       default:
-        break; // failed calls are for the spending cap, not the model
+        break;
     }
   }
   return { start, model, messages };
+}
+
+function withoutPictures(message: Message): Message {
+  if (message.role !== "user" || !message.content.some((part) => part.type === "image")) return message;
+  return { ...message, content: message.content.map((part): UserPart => (part.type === "image" ? { type: "text", text: "[A picture was here: the AI couldn't see it.]" } : part)) };
 }
 
 function withoutReplay(message: Extract<Message, { role: "assistant" }>): Message {

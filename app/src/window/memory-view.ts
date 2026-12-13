@@ -159,7 +159,7 @@ export function memoryView(dialog: HTMLDialogElement, options: MemorySheetOption
       const cancel = button(said.cancel, () => confirm.replaceChildren());
       confirm.replaceChildren(
         element("p", { textContent: said.confirmDelete(ticked.length) }),
-        copies.telegram ? element("p", { className: "settings-help", textContent: said.telegramStays }) : "",
+        copies.chats.length > 0 ? element("p", { className: "settings-help", textContent: said.chatsStay(copies.chats) }) : "",
         element("div", { className: "settings-actions button-pair" }, button(said.deleteNow, () => void deleteCopies(line, ticked), "danger"), cancel),
       );
       cancel.focus();

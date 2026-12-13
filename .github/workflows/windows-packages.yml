@@ -3,8 +3,8 @@
 # and the Microsoft Store's MSIX, made here (electron-builder makes one only on Windows) with the placeholder identity
 # (`--test-identity`: a build that is never uploaded, step 6's review P17), test-signed, installed and started from Start,
 # the copy running checked to be the Store's own (under WindowsApps). The package the Store gets, with Partner Center's
-# identity, is store-package.yml's. Started by hand only (`gh workflow run windows-packages.yml`): Windows minutes count twice
-# against the free monthly minutes.
+# identity, is store-package.yml's. Started by hand only, in the public repository
+# (`gh workflow run windows-packages.yml -R hubnx/agent`).
 name: Windows packages
 
 on:
@@ -15,6 +15,9 @@ permissions:
 
 jobs:
   windows:
+    # In a public repository only, where GitHub's standard runners are free; a private copy's run is skipped, since
+    # the organization's private minutes are 2,000 a month and Windows counts twice.
+    if: github.event.repository.visibility == 'public'
     runs-on: windows-latest
     timeout-minutes: 60
     steps:

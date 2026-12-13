@@ -20,6 +20,22 @@ export async function ollamaModels(options: { readonly fetch?: typeof fetch } = 
   }
 }
 
+/**
+ * Whether Ollama says a model reads pictures: its own `/api/show` lists what the model can do ("completion", "tools",
+ * "vision"). Null when Ollama isn't running, doesn't know the model, or is too old to list capabilities.
+ */
+export async function ollamaSeesPictures(model: string, options: { readonly fetch?: typeof fetch } = {}): Promise<boolean | null> {
+  const send = options.fetch ?? fetch;
+  try {
+    const response = await send(`${base}/api/show`, { method: "POST", body: JSON.stringify({ model }), signal: AbortSignal.timeout(3_000) });
+    if (!response.ok) return null;
+    const { capabilities } = (await response.json()) as { capabilities?: unknown };
+    return Array.isArray(capabilities) ? capabilities.includes("vision") : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Ollama's models with their size on disk; null when it isn't running. */
 export async function ollamaModelSizes(options: { readonly fetch?: typeof fetch } = {}): Promise<readonly { readonly name: string; readonly bytes: number }[] | null> {
   const send = options.fetch ?? fetch;

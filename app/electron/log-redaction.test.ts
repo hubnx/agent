@@ -1,6 +1,7 @@
 // What "Send the log" sends (docs/decisions/v1-step8.md › 2): nothing personal, shown exactly as it will go.
 import { describe, expect, it } from "vitest";
 import { redactLog } from "./log-redaction.ts";
+import { fakeDiscordToken } from "@surehand/core/testing/discord";
 
 describe("the log as it's sent", () => {
   it("keeps only hubnx Agent's own event lines, never what anyone said, quoted or not (decided 2026-11-18)", () => {
@@ -26,9 +27,10 @@ describe("the log as it's sent", () => {
       "2026-12-03T10:00:04Z surehand_auth: Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig",
       "2026-12-03T10:00:05Z surehand_settings_unreadable: couldn't read /Users/sam/Library/Application Support/hubnx Agent/settings.json",
       "2026-12-03T10:00:06Z surehand_secret: 8f14e45fceea167a5a36dedd4bea2543aa1b2c3d left alone? no",
+      `2026-12-12T10:00:07Z surehand_discord_stopped: ${fakeDiscordToken()} connection closed`,
     ].join("\n");
     const sent = redactLog(log, "/Users/sam");
-    for (const secret of ["sam@example.com", "sk-proj-abcdefghij", "AAHdqTcvCH1vGWJ", "private-3f2a9c1d", "key=abc", "eyJhbGci", "/Users/sam", "8f14e45fceea"]) expect(sent).not.toContain(secret);
+    for (const secret of ["sam@example.com", "sk-proj-abcdefghij", "AAHdqTcvCH1vGWJ", "private-3f2a9c1d", "key=abc", "eyJhbGci", "/Users/sam", "8f14e45fceea", "GabcDE", "MTIzNDU2Nzg5"]) expect(sent).not.toContain(secret);
     expect(sent).toContain("surehand_email_failed: <email> refused the app password");
     expect(sent).toContain("failed: 429");
     expect(sent).toContain("~/Library/Application Support/hubnx Agent/settings.json");

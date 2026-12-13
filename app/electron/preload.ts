@@ -58,7 +58,14 @@ const bridge: SurehandBridge = {
       else queued.push(call);
     }),
   onEvent: (listener) => void listeners.push(listener),
-  app: (request) => ipcRenderer.invoke(ipcChannels.app, request),
+  app: async (request) => {
+    try {
+      return await ipcRenderer.invoke(ipcChannels.app, request);
+    } catch (error) {
+      // Electron wraps what the main process threw in "Error invoking remote method 'app': Error: …": the person gets the words alone.
+      throw new Error((error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']*': (Error: )?/, ""));
+    }
+  },
   preferences: () => ipcRenderer.invoke(ipcChannels.preferences),
   onShowWaitingCard: (listener) => void ipcRenderer.on(ipcChannels.showWaitingCard, (_event, cardId: string | null) => listener(cardId)),
   appSettings: () => ipcRenderer.invoke(ipcChannels.appSettings),

@@ -4,6 +4,11 @@
 // touches only the text.
 import type { TierOffer } from "./protocol.ts";
 
+/** The chats a sentence is about, as it names them: "Telegram", "Telegram and Discord". */
+const chatsNamed = (chats: readonly string[]) => chats.join(" and ");
+/** Whose servers a chat's words pass through: its own when there is one, else "their". */
+const chatServers = (chats: readonly string[]) => (chats.length === 1 ? `${chats[0]}'s servers` : "their servers");
+
 /**
  * A cost estimate in words, rounded up, never down (v1-step2.md › 2d): "under 1¢", "about 3¢", "about $1.20"; null
  * where there's no price.
@@ -104,6 +109,20 @@ export const words = {
     onChannel: (channel: string) => `On ${channel}`,
     linkSpoken: (url: string) => `${url} (opens in your browser)`,
     settings: "Settings",
+  },
+  // Pictures and files sent with a message (docs/decisions/0.3-features.md › 1). What isn't accepted, and why, is the core's
+  // own line (core/src/channels/attachment-rules.ts), shown as it says it.
+  attachments: {
+    attach: "Attach a file",
+    attachedLabel: "Attached files",
+    remove: (name: string) => `Remove ${name}`,
+    dropHere: "Drop files to attach them",
+    /** A file's size as a chip says it: 240 KB, 1.4 MB. */
+    size: (bytes: number) => (bytes < 1_000 ? `${bytes} bytes` : bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1_000))} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`),
+    /** What a chip in the conversation is called aloud, and what pressing it does. */
+    opens: (name: string, size: string) => `${name}, ${size}. Opens it.`,
+    shows: (name: string, size: string) => `${name}, ${size}. Shows it in its folder.`,
+    notAttached: (why: string) => `Those files weren't attached: ${why}`,
   },
   card: {
     edit: "Edit…",
@@ -238,7 +257,7 @@ export const words = {
     },
     microsoft: "That's a Microsoft address (Outlook, Hotmail or Live). Microsoft accepts only its own sign-in, which hubnx Agent doesn't have yet, so this mailbox can't be connected now.",
     revoked: (name: ProviderWords) => `${name.start} no longer accepts hubnx Agent's app password: changing the account's password revokes it. Make a new app password, then Disconnect and connect again.`,
-    telegramToo: "Replies and cards on Telegram pass through Telegram's servers.",
+    chatsToo: (chats: readonly string[]) => `Replies and cards on ${chatsNamed(chats)} pass through ${chatServers(chats)}.`,
     notForgotten: (detail: string) => `Email is disconnected, but its app password couldn't be removed from this Mac's key store (${detail}). Revoke the app password on your provider's page to be sure.`,
   },
   removal: {
@@ -255,6 +274,7 @@ export const words = {
     keys: "Its keys, and Open at login",
     outsideTitle: "These stay, outside this computer:",
     telegram: "Your Telegram bot: delete it in BotFather with /deletebot.",
+    discord: "Your Discord bot: delete its app in Discord's developer portal.",
     email: (provider: string) => `Your ${provider} app password: revoke it on ${provider}'s page.`,
     chatgpt: "Your ChatGPT sign-in: it ends by itself.",
     confirmAll: "Delete everything",
@@ -346,7 +366,7 @@ export const words = {
     found: (count: number) => (count === 0 ? "No events in the next week: if that's wrong, check it's the right calendar's address." : count === 1 ? "1 event in the next week." : `${count} events in the next week.`),
     notForgotten: (detail: string) => `The calendar is disconnected, but its address couldn't be removed from this Mac's key store (${detail}). Remove “hubnx Agent” entries in Keychain Access if you want it gone.`,
     goesTo: (ai: string) => `Events hubnx Agent reads are sent to ${ai} to understand them. On this computer's AI, nothing leaves.`,
-    telegramToo: "Replies on Telegram pass through Telegram's servers.",
+    chatsToo: (chats: readonly string[]) => `Replies on ${chatsNamed(chats)} pass through ${chatServers(chats)}.`,
     staysHere: "Events hubnx Agent reads stay on this computer: its AI runs here, so nothing leaves.",
     fillInAddress: "Paste the calendar's address first.",
     fillInIcloud: "Fill in your Apple Account email and an app-specific password.",
@@ -407,7 +427,7 @@ export const words = {
     hide: "Hide",
     deleteToo: "Delete those too",
     confirmDelete: (count: number) => `Delete the ${count === 1 ? "ticked copy" : `${count} ticked copies`}? This can't be undone.`,
-    telegramStays: "Copies in your Telegram chat stay there; delete them in Telegram.",
+    chatsStay: (chats: readonly string[]) => (chats.length === 1 ? `Copies in your ${chats[0]} chat stay there; delete them in ${chats[0]}.` : `Copies in your ${chatsNamed(chats)} chats stay there; delete them in each.`),
     deleteNow: "Delete",
     noneTicked: "Tick the copies to delete first.",
     forgottenIn: (where: string) => (where === "" ? "Forgotten in memory." : `Forgotten in memory${where.includes(" and ") ? ", " : " and "}${where}.`),
@@ -450,6 +470,37 @@ export const words = {
     back: "Back to Settings",
     qrLabel: "QR code of the pairing link",
     unreached: "Telegram couldn't be reached just now, so the link can't be shown. Trying again…",
+  },
+  discord: {
+    title: "Discord",
+    what: "Talk to hubnx Agent in a direct message from Discord, through your own bot. Cards come there too, and an answer on either settles both.",
+    connect: "Connect Discord",
+    stepOne: "In Discord's developer portal, make an app for your bot: press the button below, name it and press Create.",
+    openPortal: "Open the developer portal",
+    stepTwo: "On the app's page, press Bot in the left sidebar, then Reset Token, and copy the token Discord shows. It shows it only once.",
+    tokenLabel: "Paste the token here.",
+    tokenHelp: "Kept encrypted on this computer, never shown again.",
+    check: "Connect",
+    tokenLooksWrong: "That doesn't look like a Discord bot token: it's three parts joined by dots. Copy all of it from the Bot page of the developer portal.",
+    connectedAs: (bot: string) => `Connected as ${bot}. Two more steps, then you can message it.`,
+    addToServer: "Add the bot to a server of your own. Discord lets you message a bot only when you share a server with it. A new server takes a minute and can stay empty: press the + under your list of servers.",
+    openInvite: "Add the bot to a server",
+    sendCode: "In Discord, open the server, click the bot in its member list, and send it this code as a message:",
+    codeLabel: "Pairing code",
+    until: (time: string) => `The code works once, until ${time}.`,
+    waiting: "Waiting for your message to the bot…",
+    expired: "The code has expired.",
+    newCode: "New code",
+    unreached: "Discord couldn't be reached just now, so the link to add the bot can't be shown. Trying again…",
+    paired: (bot: string, who: string) => `Paired with ${who}. Message ${bot} in Discord any time.`,
+    connected: (bot: string, who: string) => `${bot} · paired with ${who}`,
+    notPaired: (bot: string) => `${bot} · not paired yet`,
+    you: "you",
+    pair: "Pair it",
+    disconnect: "Disconnect",
+    disconnectHelp: "hubnx Agent lets go of the bot; it stays yours in the developer portal.",
+    yourBot: "your bot",
+    back: "Back to Settings",
   },
   // Send feedback and Send the log (v1-step8.md › 2), in Songbrew's words where they fit.
   feedback: {

@@ -5,8 +5,9 @@
 
 import { valueSpans } from "../card-values.ts";
 import { replyBlocks, type Span } from "../markdown.ts";
+import { replyWithTail as withTail, splitReply as splitMarkdown, type ReplyFormat } from "../split-reply.ts";
 
-export const longestMessage = 4_096;
+const longestMessage = 4_096;
 
 const escape = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
@@ -30,69 +31,17 @@ function spanHtml(span: Span): string {
   return span.bold ? `<b>${italic}</b>` : italic;
 }
 
-/**
- * The reply as messages: paragraphs gathered while each message's HTML stays within the limit; a paragraph too
- * long on its own goes by its lines, then in pieces. Each message is formatted from its own Markdown, so a tag
- * never spans two messages.
- */
+/** What Telegram holds and how it draws a reply: the shared splitter (../split-reply.ts) does the rest. */
+export const telegramReplyFormat: ReplyFormat = { render: toTelegramHtml, escape, limit: longestMessage, longLinePiece: 3_000 };
+
+/** The reply as messages of at most 4,096 characters: `html` for Telegram, `plain` for when it refuses the HTML. */
 export function splitReply(markdown: string): { readonly html: string; readonly plain: string }[] {
-  const pieces: string[] = [];
-  const fits = (text: string) => toTelegramHtml(text).length <= longestMessage;
-  const pushSplit = (text: string) => {
-    if (fits(text)) {
-      pieces.push(text);
-      return;
-    }
-    const lines = text.split("\n");
-    if (lines.length > 1) {
-      let current = "";
-      for (const line of lines) {
-        const next = current === "" ? line : `${current}\n${line}`;
-        if (fits(next)) current = next;
-        else {
-          if (current !== "") pushSplit(current);
-          current = line;
-        }
-      }
-      if (current !== "") pushSplit(current);
-      return;
-    }
-    // One long line: cut into pieces that fit, shown as plain text so no tag is cut, and cut between characters
-    // (never through an emoji's two halves).
-    const characters = Array.from(text);
-    for (let at = 0; at < characters.length; at += 3_000) pieces.push(characters.slice(at, at + 3_000).join(""));
-  };
-  let current = "";
-  // Paragraphs, with a code block kept as one (a blank line inside it isn't a paragraph break); a block too long for
-  // one message is cut by its lines, each piece fenced again.
-  const paragraphs: string[] = [];
-  for (const [index, chunk] of markdown.split(/(```[^\n]*\n[\s\S]*?\n```)/).entries()) {
-    if (index % 2 === 1) {
-      if (fits(chunk)) paragraphs.push(chunk);
-      else {
-        const body = chunk.replace(/^```[^\n]*\n/, "").replace(/\n```$/, "").split("\n");
-        let piece: string[] = [];
-        for (const line of body) {
-          if (!fits(`\`\`\`\n${[...piece, line].join("\n")}\n\`\`\``) && piece.length > 0) {
-            paragraphs.push(`\`\`\`\n${piece.join("\n")}\n\`\`\``);
-            piece = [];
-          }
-          piece.push(line);
-        }
-        if (piece.length > 0) paragraphs.push(`\`\`\`\n${piece.join("\n")}\n\`\`\``);
-      }
-    } else paragraphs.push(...chunk.split(/\n{2,}/).filter((paragraph) => paragraph.trim() !== ""));
-  }
-  for (const paragraph of paragraphs) {
-    const next = current === "" ? paragraph : `${current}\n\n${paragraph}`;
-    if (fits(next)) current = next;
-    else {
-      if (current !== "") pushSplit(current);
-      current = paragraph;
-    }
-  }
-  if (current !== "") pushSplit(current);
-  return pieces.filter((piece) => piece.trim() !== "").map((piece) => ({ html: fits(piece) ? toTelegramHtml(piece) : escape(piece), plain: piece }));
+  return splitMarkdown(markdown, telegramReplyFormat).map(({ rich, plain }) => ({ html: rich, plain }));
+}
+
+/** The reply with the line that goes under it (a receipt), as messages (channels/split-reply.ts). */
+export function replyWithTail(markdown: string, tail: string | undefined): { readonly html: string; readonly plain: string }[] {
+  return withTail(markdown, tail, telegramReplyFormat).map(({ rich, plain }) => ({ html: rich, plain }));
 }
 
 /** Plain text for a card or a notice: escaped, nothing formatted. */

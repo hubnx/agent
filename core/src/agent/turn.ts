@@ -6,6 +6,7 @@
 import {
   callCost,
   ModelError,
+  pictureRefusal,
   type HeldBackCall,
   type Message,
   type ModelErrorKind,
@@ -313,6 +314,7 @@ async function callModel(
         message: error.message,
         usage: error.usage,
         cost: error.usage ? callCost(settings.series.start.route, request.model, error.usage, now()) : null,
+        ...(pictureRefusal(error, request.messages) ? { refusedPictures: true as const } : {}),
       });
       // The provider's own wait wins when it gave one; past the retry window, the person is told instead.
       const waitMs = Math.max(Math.min(1_000 * 2 ** (attempt - 1), 30_000), error.retryAfterMs ?? 0);

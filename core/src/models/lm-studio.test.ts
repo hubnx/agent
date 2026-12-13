@@ -30,20 +30,20 @@ describe("LM Studio's AIs", () => {
     const { send } = lmStudio(
       native([
         qwen,
-        { type: "llm", key: "google/gemma-4-26b-a4b", display_name: "Gemma 4 26B A4B", max_context_length: 262_144, capabilities: { trained_for_tool_use: false }, loaded_instances: [{ id: "google/gemma-4-26b-a4b", config: { context_length: 8_192 } }, { id: "google/gemma-4-26b-a4b:2", config: { context_length: 40_000 } }] },
+        { type: "llm", key: "google/gemma-4-26b-a4b", display_name: "Gemma 4 26B A4B", max_context_length: 262_144, capabilities: { trained_for_tool_use: false, vision: true }, loaded_instances: [{ id: "google/gemma-4-26b-a4b", config: { context_length: 8_192 } }, { id: "google/gemma-4-26b-a4b:2", config: { context_length: 40_000 } }] },
         { type: "embedding", key: "nomic/nomic-embed-text-v1.5", display_name: "Nomic Embed", max_context_length: 2_048, loaded_instances: [] },
         { type: "llm", key: "tiny/tiny-2k", display_name: "Tiny", max_context_length: 2_048, capabilities: { trained_for_tool_use: true }, loaded_instances: [] },
       ]),
     );
     expect(await lmStudioModels({ fetch: send })).toEqual([
-      { model: "qwen/qwen3-8b", name: "Qwen3 8B", toolUse: true, loadedContext: null },
-      { model: "google/gemma-4-26b-a4b", name: "Gemma 4 26B A4B", toolUse: false, loadedContext: 40_000 },
+      { model: "qwen/qwen3-8b", name: "Qwen3 8B", toolUse: true, vision: null, loadedContext: null },
+      { model: "google/gemma-4-26b-a4b", name: "Gemma 4 26B A4B", toolUse: false, vision: true, loadedContext: 40_000 },
     ]);
   });
 
   it("reads an older LM Studio's OpenAI-compatible list, leaving out embedding models by their name", async () => {
     const { send } = lmStudio({ "GET http://127.0.0.1:1234/v1/models": { data: [{ id: "lmstudio-community/qwen2.5-7b-instruct" }, { id: "text-embedding-nomic-embed-text-v1.5" }] } });
-    expect(await lmStudioModels({ fetch: send })).toEqual([{ model: "lmstudio-community/qwen2.5-7b-instruct", name: "qwen2.5-7b-instruct", toolUse: null, loadedContext: null }]);
+    expect(await lmStudioModels({ fetch: send })).toEqual([{ model: "lmstudio-community/qwen2.5-7b-instruct", name: "qwen2.5-7b-instruct", toolUse: null, vision: null, loadedContext: null }]);
   });
 
   it("is null when nothing answers on its address, or it refuses (its API token is on)", async () => {
@@ -68,10 +68,10 @@ describe("LM Studio's AIs", () => {
 describe("the AIs offered from LM Studio's", () => {
   it("leaves out those LM Studio says can't use tools, counting them, and puts loaded ones first", () => {
     const listed = [
-      { model: "a", name: "A", toolUse: null, loadedContext: null },
-      { model: "b", name: "B", toolUse: false, loadedContext: 32_768 },
-      { model: "c", name: "C", toolUse: true, loadedContext: 32_768 },
-      { model: "d", name: "D", toolUse: true, loadedContext: null },
+      { model: "a", name: "A", toolUse: null, vision: null, loadedContext: null },
+      { model: "b", name: "B", toolUse: false, vision: null, loadedContext: 32_768 },
+      { model: "c", name: "C", toolUse: true, vision: null, loadedContext: 32_768 },
+      { model: "d", name: "D", toolUse: true, vision: null, loadedContext: null },
     ];
     expect(usableLmStudioModels(listed)).toEqual({ usable: [listed[2], listed[0], listed[3]], withoutTools: 1 });
   });

@@ -4,8 +4,10 @@
 // and `/stop` work from any channel.
 
 import type { AskPerson } from "../agent/guard.ts";
+import { cannotSeePicturesWords, type PictureSight } from "../models/index.ts";
 import type { Handover, openSession, SessionReply } from "../agent/session.ts";
 import { looksLikeTypedAnswer, useTheButtons, type AskedAgain, type Channel, type IncomingMessage, type MessageOutcome, type Receipt } from "../channels/channel.ts";
+import { stopReadingPdfs } from "../channels/pdf.ts";
 import type { CardOutcomes } from "./card-outcomes.ts";
 import { taskOf, type StatusTracker } from "./status.ts";
 import { askEverywhere } from "./ask-everywhere.ts";
@@ -29,6 +31,8 @@ export async function personConversation(options: {
   readonly cards: CardOutcomes;
   /** The reply's receipt, with its cost in words (running/receipt.ts); null when the turn only looked. */
   readonly receiptFor: (reply: TurnEnded) => Promise<Receipt | null>;
+  /** Whether the AI chosen now can read pictures, asked only for a message that has one. */
+  readonly seesPictures: () => Promise<PictureSight>;
 }) {
   let number = options.conversation;
   // The turn under way, and the channels its messages came from (where it started first: its cards are asked there).
@@ -81,11 +85,11 @@ export async function personConversation(options: {
     if (!from.startedFresh) await from.tell(switched ? `Switched to ${switched.ai}. hubnx Agent still remembers you${switched.handover ? ", and picked up where you left off" : ""}.` : "Fresh start. hubnx Agent still remembers you.");
   }
 
-  /** Stops the turn under way; false when nothing was running. */
+  /** Stops the turn under way and any PDF being read for a message; false when nothing was running. */
   function stopTurn(): boolean {
     const running = current !== null;
     session.stop();
-    return running;
+    return stopReadingPdfs() || running;
   }
 
   // Closing: every message being answered is answered (or told it was cut short) before the channels stop. One that
@@ -123,6 +127,11 @@ export async function personConversation(options: {
     // A typed answer is never an approval (docs/port/asks-first.md), whichever channel the card waits on (finding 11).
     if (options.status.current().kind === "waiting" && looksLikeTypedAnswer(text)) {
       await say(new Set([from]), useTheButtons);
+      return "answered";
+    }
+    // Found out before anything is sent: the message and its files are already kept, so nothing is lost by saying so.
+    if (message.content.some((part) => part.type === "image") && (await options.seesPictures()) === "no") {
+      await say(new Set([from]), cannotSeePicturesWords);
       return "answered";
     }
     // Someone else's words (a forwarded message) start a turn of their own, marked as outside content: they can't
@@ -230,6 +239,7 @@ export async function personConversation(options: {
     close(): void {
       closing = true;
       session.stop();
+      stopReadingPdfs();
     },
     settled: () => Promise.allSettled(answering),
   };

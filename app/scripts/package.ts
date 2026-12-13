@@ -61,6 +61,34 @@ export const storeIdentities = {
   test: { identityName: "HubNexus.hubnxAgent.Placeholder", publisher: "CN=00000000-0000-0000-0000-000000000000", publisherDisplayName: "Hub Nexus" },
 } as const;
 
+/**
+ * The MSIX's tiles, drawn from brand/icon.svg by scripts/render-icons.ts into build-resources/appx/, where
+ * electron-builder looks. For any of the first four it doesn't find there it puts in its own sample picture, and the
+ * Store refused 0.1.0 for exactly that (certification 10.1.1.11, "a default image", 2026-12-07). `tile`: the green
+ * square edge to edge (Start's tiles, the Store's logo); `icon`: the rounded icon on clear (the app list, the taskbar).
+ */
+export const storeTilesFolder = path.join(appFolder, "build-resources", "appx");
+const storeTiles = [
+  { name: "StoreLogo", width: 50, height: 50, art: "tile" },
+  { name: "Square44x44Logo", width: 44, height: 44, art: "icon" },
+  { name: "Square150x150Logo", width: 150, height: 150, art: "tile" },
+  { name: "Wide310x150Logo", width: 310, height: 150, art: "tile" },
+  { name: "LargeTile", width: 310, height: 310, art: "tile" },
+  { name: "SmallTile", width: 71, height: 71, art: "tile" },
+] as const;
+export type StoreTileFile = { file: string; width: number; height: number; art: "tile" | "icon" };
+
+/** Every tile at 100, 200 and 400 % for sharp screens, and the app list's and taskbar's icon at each pixel size Windows asks for, on a plate and without. */
+export function storeTileFiles(): StoreTileFile[] {
+  const files: StoreTileFile[] = storeTiles.flatMap((tile) =>
+    [100, 200, 400].map((scale) => ({ file: `${tile.name}.scale-${scale}.png`, width: (tile.width * scale) / 100, height: (tile.height * scale) / 100, art: tile.art })),
+  );
+  for (const size of [16, 24, 32, 48, 256]) {
+    for (const form of ["", "_altform-unplated"]) files.push({ file: `Square44x44Logo.targetsize-${size}${form}.png`, width: size, height: size, art: "icon" });
+  }
+  return files;
+}
+
 const targets = {
   mac: [Platform.MAC, [Arch.arm64, Arch.x64]],
   "mac-arm64": [Platform.MAC, [Arch.arm64]],
@@ -192,7 +220,8 @@ export async function packageApp(target: PackageTarget, options: PackageOptions)
       win: { target: target === "win-store" ? "appx" : "nsis", files: [...notHere(["seccomp", "srt-win"]), ...windowsSandboxOnly] },
       nsis: { oneClick: true, perMachine: false, artifactName: download },
       // The Store's copy updates through the Store, so it never runs the updater (electron/updates.ts › process.windowsStore).
-      appx: { ...storeIdentities[options.storeIdentity ?? "partner_center"], applicationId: "hubnxAgent", displayName: "hubnx Agent", languages: ["en-US"], artifactName: download },
+      // Its tiles come from build-resources/appx/ (storeTileFiles), drawn edge to edge, so no plate color shows.
+      appx: { ...storeIdentities[options.storeIdentity ?? "partner_center"], applicationId: "hubnxAgent", displayName: "hubnx Agent", languages: ["en-US"], backgroundColor: "transparent", artifactName: download },
       linux: {
         target: ["deb", "AppImage"],
         category: "Utility",

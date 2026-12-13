@@ -68,7 +68,7 @@ describe("steps 9c and 9d's review", () => {
     expect(plan.items.some((item) => item.becomes.kind === "memory_line" && item.becomes.line === "Write in British English.")).toBe(true);
     expect(plan.items.some((item) => item.becomes.kind === "skill" && item.becomes.name === "review")).toBe(true);
     expect(plan.files.some((file) => file.relative === "skills/review/scripts/deep/check.sh" && file.kept === "archived")).toBe(true);
-  }, 60_000);
+  }, 180_000); // 21,000 files: about 8 s alone, near 60 s inside the full suite at a load of 19 (it timed out three runs running, 12-12)
 
   it("leaves Hermes's quarantined, archived and inactive organisation skills, naming each (finding 5)", async () => {
     const hermes = join(root, ".hermes");
