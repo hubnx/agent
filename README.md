@@ -8,17 +8,23 @@
 </picture>
 
 hubnx Agent reminds you, watches pages and prices, researches, reads your email and calendar, and remembers what matters
-to you. Before it sends, spends, deletes or posts anything, it asks.
+to you. It asks before it sends an email, adds a skill or sets up a schedule; you can choose “Always” for a person
+you email.
 
 [Download](https://agent.hubnx.com/download/) · [How it keeps you safe](https://agent.hubnx.com/safety/) ·
 [Switch from OpenClaw](https://agent.hubnx.com/switch-from-openclaw/) · [Privacy](https://agent.hubnx.com/privacy/)
 
 ## Why people choose it
 
-- **It asks first.** Anything that sends, spends, deletes or posts waits for your yes, on a card that shows exactly what
-  will happen. The rule lives in hubnx Agent's code, so no email or web page can talk it out of asking.
-- **It can't overspend.** You set a monthly limit and hubnx Agent stops before going over.
-- **It shows what it did.** A receipt under every reply that acted, and a log of everything in plain words.
+- **It asks first.** Before it sends an email, adds a skill or a tool server (a program that gives it new tools), or
+  sets up a schedule, you get a card that shows what will happen, and it waits for your yes. An email's card
+  lets you choose “Always” for the person it goes to; it still asks in a chat where it has read a web page, a file or an
+  email. The rule lives in hubnx Agent's code, so no email or web page can talk it out of asking.
+- **You set the limit.** With an AI company's key, you pay that company for what you use. Give hubnx Agent a monthly
+  limit in dollars, and it checks it before each request to the AI
+  ([what it counts, and what it can miss](https://agent.hubnx.com/safety/#spending)).
+- **It shows what it did.** When you ask it in the chat and it acts, a receipt under its reply says what it did. A
+  schedule's message comes without one. The Log lists both, even when a reply is cut short.
 - **Your AI, your choice.** Your ChatGPT plan, a key from Anthropic, OpenAI and others, or a free AI on your computer.
 - **It brings over what you've built.** Your OpenClaw or Hermes setup, your ChatGPT history, or any assistant's memory.
 - **It's yours.** Its memory is plain text you can read and change. Your conversations never pass through our servers:
@@ -27,16 +33,23 @@ to you. Before it sends, spends, deletes or posts anything, it asks.
 ## Download
 
 For Mac (Apple chip or Intel), Windows and Linux, from [agent.hubnx.com/download](https://agent.hubnx.com/download/)
-or this repository's [releases](https://github.com/hubnx/agent/releases). Every update is signed and checked before
-it installs.
+or this repository's [releases](https://github.com/hubnx/agent/releases). Every update the app installs itself is signed,
+and checked before it installs.
+
+## Tell us what's missing
+
+We want hubnx Agent to be the best personal AI agent you can run on your own computer, and we work on it every day.
+What's missing for you, or where did it trip you up? [Open an issue](https://github.com/hubnx/agent/issues) or
+[send feedback](https://agent.hubnx.com/feedback/).
 
 ## For developers
 
 - **Small enough to read**: about 22,700 lines of TypeScript without tests (the core 16,200, the app 6,200, the command
   300), where [OpenClaw](https://github.com/openclaw/openclaw) measured 6.3 million lines of code on 2026-11-12
   ([docs/port/README.md](docs/port/README.md)).
-- **The asking rule is checked in code, outside the AI**: every call that sends, spends, deletes, posts or installs
-  passes a gate the model can't talk its way past ([docs/port/asks-first.md](docs/port/asks-first.md)).
+- **The asking rule is checked in code, outside the AI**: every call that sends, installs, sets up a schedule or saves
+  to memory after outside content passes a gate the model can't talk its way past
+  ([docs/port/asks-first.md](docs/port/asks-first.md)).
 - **Commands in the system's own sandbox**: Seatbelt on macOS, Microsoft's MXC on Windows 11 24H2 and later, bubblewrap
   on Linux; no network, and hubnx Agent's own data out of reach ([docs/port/tools.md](docs/port/tools.md)).
 - **Skills and tool servers**: `SKILL.md` skills and local MCP servers, each installed only on the person's yes.
