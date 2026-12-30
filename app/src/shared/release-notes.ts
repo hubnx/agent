@@ -13,6 +13,14 @@ export type ReleaseNote = { readonly version: string; readonly lines: readonly s
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: "0.3.2",
+    lines: [
+      "When hubnx Agent can't connect to its AI, for example because your computer is offline, that try no longer counts toward your spending limit. It cost you nothing, yet a few in a row could pause a daily brief until the next month.",
+      "The first screen said hubnx Agent asks before it deletes anything. It doesn't for files in its own folder, so the screen now names what it does ask about: sending an email, adding a skill and setting up a schedule.",
+      "Settings and the Help menu now link to hubnx Agent's page on GitHub.",
+    ],
+  },
+  {
     version: "0.3.1",
     lines: [
       "Each reminder, brief and watch now shows a notice on your computer, with the window closed too. One you set for a time makes its sound then, at night as well. Settings turns notices on or off.",
@@ -41,7 +49,7 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: "0.1.0",
     lines: [
-      "hubnx Agent's first public release: your own AI agent, on your computer, that asks before it sends, spends, deletes or posts anything.",
+      "hubnx Agent's first public release: your own AI agent, on your computer, that asks before it sends an email, adds a skill or sets up a schedule.",
       "Use your ChatGPT plan, a key from any AI company, or a free AI that runs on your computer, with a monthly spending limit it never passes without your yes.",
       "Reminders, page and price watching, a morning brief, research with sources, the weather, your email and calendar, and Telegram from your phone.",
       "Bring over your OpenClaw or Hermes setup, your ChatGPT history or any assistant's memory, and keep only the lines you tick.",

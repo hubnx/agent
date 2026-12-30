@@ -26,7 +26,7 @@ export type LedgerEntry =
       readonly route: ModelRoute;
       readonly model: string;
       readonly usd: number;
-      readonly basis: "reported_by_provider" | "price_table" | "price_table_at_most" | "worst_case";
+      readonly basis: "reported_by_provider" | "price_table" | "price_table_at_most" | "worst_case" | "not_billed";
       readonly source?: string;
     };
 
@@ -266,13 +266,16 @@ export function cappedProvider(inner: ModelProvider, options: CapOptions): Model
         throw new ModelError({ kind: "spending_cap", provider, message: "hubnx Agent couldn't check your spending record just now, so nothing was sent. Ask again in a moment.", cause: error });
       }
       let settled = false;
-      const settle = async (usage: Usage | null) => {
+      const settle = async (usage: Usage | null, unbilled = false) => {
         if (settled) return;
         settled = true;
         const cost = usage ? callCost(options.route, request.model, usage, now()) : null;
-        // A failed call that said nothing of its use may still have been billed: the reserve stands.
+        // A failed call that said nothing of its use may still have been billed: the reserve stands. Not one the service
+        // never got or refused outright: a brief on a computer waking without its network used up its month's limit on
+        // four tries that cost nothing (2026-12-30).
+        const actual = unbilled ? ({ usd: 0, basis: "not_billed" } as const) : cost?.kind === "priced" ? { usd: cost.usd, basis: cost.basis } : ({ usd: worstCase, basis: "worst_case" } as const);
         try {
-          await options.ledger.settle(reservation, cost?.kind === "priced" ? { usd: cost.usd, basis: cost.basis } : { usd: worstCase, basis: "worst_case" }, now());
+          await options.ledger.settle(reservation, actual, now());
           warn(reservation.spentBefore, await options.ledger.spentInMonth(now()));
         } catch (error) {
           // The reserve stands, so nothing is undercounted; a reply already paid for is never dropped for it.
@@ -287,7 +290,7 @@ export function cappedProvider(inner: ModelProvider, options: CapOptions): Model
       } catch (error) {
         // A reply that broke off part-way says nothing reliable about what it used: the counts it carries
         // were taken before most of the output streamed (the third review: 100 calls past a $0.02 cap).
-        await settle(null);
+        await settle(null, error instanceof ModelError && error.unbilled);
         throw error;
       } finally {
         // A caller that stopped reading still owes what the call cost.

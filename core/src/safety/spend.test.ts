@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { currentSeries } from "../agent/session-log.ts";
 import { runTurn } from "../agent/turn.ts";
-import { ModelError, type ModelEvent, type ModelProvider, type ModelRequest, type Usage } from "../models/index.ts";
+import { anthropicProvider, ModelError, type ModelEvent, type ModelProvider, type ModelRequest, type Usage } from "../models/index.ts";
 import { cappedProvider, fileSpendLedger, type SpendLedger } from "./spend.ts";
 
 let folder: string;
@@ -73,6 +73,21 @@ describe("cappedProvider", () => {
     const inner = model(() => new ModelError({ kind: "network", provider: "Scripted", message: "broke off" }));
     await expect(drain(cappedProvider(inner.provider, { route: "anthropic", capUsd: 1, ledger, now }))).rejects.toMatchObject({ kind: "network" });
     expect(await ledger.spentInMonth(now())).toBeGreaterThan(0.008);
+  });
+
+  it("counts nothing for tries the service never got: a brief on a computer that wakes without its network keeps its limit", async () => {
+    const noNetwork = anthropicProvider({ apiKey: "a stand-in", fetch: (async () => {
+      throw new TypeError("fetch failed", { cause: Object.assign(new Error("getaddrinfo ENOTFOUND api.anthropic.com"), { code: "ENOTFOUND", syscall: "getaddrinfo" }) });
+    }) as typeof fetch });
+    const limit = { source: "schedule:brief", capUsd: 0.02, name: "Morning brief" };
+    // Each try's worst case is over $0.008: three would have used the limit up.
+    for (let tries = 0; tries < 10; tries++) await expect(drain(cappedProvider(noNetwork, { route: "anthropic", capUsd: 0.02, ledger, now, limit }))).rejects.toMatchObject({ kind: "network" });
+    expect(await ledger.spentInMonth(now())).toBeCloseTo(0, 10);
+    expect(await ledger.spentBy(limit.source, now())).toBeCloseTo(0, 10);
+    expect(await ledger.summary(now())).toEqual({ today: expect.closeTo(0, 10), month: expect.closeTo(0, 10) });
+    const back = model(() => [{ type: "done", stopReason: "finished", usage: usage(2_000) }]);
+    await drain(cappedProvider(back.provider, { route: "anthropic", capUsd: 0.02, ledger, now, limit }));
+    expect(await ledger.spentBy(limit.source, now())).toBeCloseTo(0.0011, 10);
   });
 
   it("warns once at half the cap and once at four fifths", async () => {

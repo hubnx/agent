@@ -3,6 +3,7 @@
 // changed through the core's process, the app's through the main process; each control saves as it changes, and says
 // so, or says why not.
 import { clockWords } from "@surehand/core/schedules";
+import { githubPage, storePage } from "../shared/pages.ts";
 import { tierCost, tierName, tierSpeed, words } from "../shared/words.ts";
 import type { AppSettings, CalendarStatus, CoreSettings, DiscordStatus, EmailStatus, SurehandBridge, TelegramStatus } from "../shared/protocol.ts";
 import { calendarView } from "./calendar-view.ts";
@@ -33,6 +34,17 @@ export function settingsView(dialog: HTMLDialogElement, surehand: SurehandBridge
         line.dataset["kind"] = kind;
       },
     };
+  }
+
+  /** Feedback, and what helps strangers find hubnx Agent: said here, never asked in a window of its own (2026-12-30). */
+  function feedbackSection(app: AppSettings): HTMLElement {
+    const fromStore = app.updateSource === "microsoft_store";
+    return section(
+      words.feedback.sectionTitle,
+      element("div", { className: "settings-actions" }, button(words.feedback.open, () => void feedbackView(dialog, surehand, { withLog: false }, () => void render())), button(words.feedback.openLog, () => void feedbackView(dialog, surehand, { withLog: true }, () => void render()))),
+      element("p", { className: "settings-help settings-praise", textContent: fromStore ? words.praise.askFromStore : words.praise.ask }),
+      element("div", { className: "settings-actions" }, button(`${words.praise.star} ↗`, () => openLink(githubPage)), fromStore ? button(`${words.praise.rate} ↗`, () => openLink(storePage)) : null),
+    );
   }
 
   /** About (docs/decisions/v1-step6.md › 1): the version, who updates it, and Check for updates where hubnx Agent checks. */
@@ -403,7 +415,7 @@ export function settingsView(dialog: HTMLDialogElement, surehand: SurehandBridge
           element("div", { className: "settings-actions" }, button(words.settings.showFolder, () => void surehand.app({ method: "show_folder" }))),
         ),
         section(words.settings.timeZone, element("p", { className: "settings-value", textContent: words.settings.timeZoneLine(core.timeZone) })),
-        section(words.feedback.sectionTitle, element("div", { className: "settings-actions" }, button(words.feedback.open, () => void feedbackView(dialog, surehand, { withLog: false }, () => void render())), button(words.feedback.openLog, () => void feedbackView(dialog, surehand, { withLog: true }, () => void render())))),
+        feedbackSection(app),
         aboutSection(app),
         // The version is About's; the footer keeps the link to Hub Nexus alone, so nothing is said twice.
         element("footer", { className: "settings-about" }, aboutHubNexus),

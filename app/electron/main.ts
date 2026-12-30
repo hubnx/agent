@@ -35,6 +35,7 @@ import { deletablePlace, folderBytes, keyStoreRemoval, startRemoval, systemPlace
 import { appId } from "./app-id.ts";
 import { compareVersions, RELEASE_NOTES, whatsNewOnOpen, type ReleaseNote } from "../src/shared/release-notes.ts";
 import { readPreferences, writePreferences } from "./preferences.ts";
+import { githubPage } from "../src/shared/pages.ts";
 import { words } from "../src/shared/words.ts";
 import { appWindow } from "./window.ts";
 import { anyCheck, checkBuild, checkRun, checkSettingsAllowed, stayInTheBackground } from "./check-run.ts";
@@ -639,7 +640,7 @@ function run(): void {
         { role: "editMenu" },
         { label: words.appMenu.conversation, submenu: [{ label: words.appMenu.startFresh, accelerator: "CmdOrCtrl+Shift+N", click: () => core.startFresh() }, ...(process.platform === "darwin" ? [] : [{ type: "separator" as const }, settingsItem])] },
         { role: "windowMenu" },
-        { role: "help", submenu: [{ label: words.appMenu.licenses, click: () => void openLicenses() }] },
+        { role: "help", submenu: [{ label: words.appMenu.github, click: () => void shell.openExternal(githubPage) }, { type: "separator" }, { label: words.appMenu.licenses, click: () => void openLicenses() }] },
       ]),
     );
     // Before the core reads anything: the update record, and the data folder snapshotted if this version changed how

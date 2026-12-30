@@ -235,6 +235,36 @@ describe("web search on the Responses API", () => {
     expect((await asked({ maxUses: 7, storedOnly: true }, [401])).bodies).toHaveLength(1);
   });
 
+  it("calls a call free when OpenAI itself says it's too busy, and only in its own words", async () => {
+    const failing = (status: number, error: unknown) => events(typeof error === "string" ? error : JSON.stringify({ error }), status).catch((failed: unknown) => failed);
+    expect(await failing(503, { message: "The model is overloaded.", type: "service_unavailable_error", code: "server_is_overloaded" })).toMatchObject({ kind: "overloaded", unbilled: true });
+    for (const other of [{ message: "upstream reset before headers" }, { status: "UNAVAILABLE", message: "upstream reset before headers" }, { type: "overloaded_error" }, "upstream connect error"]) {
+      expect(await failing(503, other)).toMatchObject({ kind: "overloaded", unbilled: false });
+    }
+  });
+
+  it("never calls a call free once it was sent twice: what the first request cost isn't known", async () => {
+    const asked = async (statuses: number[]) => {
+      let requests = 0;
+      const fake = (async () => {
+        requests++;
+        const status = statuses.shift()!;
+        // -200: taken, then failed in the stream, when a model may have run.
+        if (status === -200) return new Response(sse({ type: "error", code: "a_code_nobody_knows", message: "It went wrong." }), { status: 200 });
+        return new Response(JSON.stringify({ error: { message: "No.", type: "invalid_request_error" } }), { status });
+      }) as typeof fetch;
+      const provider = openAIResponsesProvider({ displayName: "OpenAI", payer: "api_key", credential: async () => secretKey, fetch: fake });
+      const failed = await (async () => {
+        for await (const _event of provider.stream({ ...request, webSearch: { maxUses: 7, storedOnly: true } })) void _event;
+        return null;
+      })().catch((error: unknown) => error);
+      return { requests, failed };
+    };
+    expect(await asked([429])).toMatchObject({ requests: 1, failed: { kind: "rate_limited", unbilled: true } });
+    expect(await asked([400, 429])).toMatchObject({ requests: 2, failed: { kind: "rate_limited", unbilled: false } });
+    expect(await asked([-200, 429])).toMatchObject({ requests: 2, failed: { kind: "rate_limited", unbilled: false } });
+  });
+
   it("reports each search as it runs, the pages the reply cites, and the searches in its usage", async () => {
     const search = (id: string, action: string) => ({ type: "web_search_call", id, status: "completed", action: { type: action, query: "porto trains" } });
     const message = { type: "message", role: "assistant", content: [{ type: "output_text", text: "Trains run hourly.", annotations: [{ type: "url_citation", url: "https://cp.pt/en", title: "CP", start_index: 0, end_index: 6 }, { type: "url_citation", url: "https://cp.pt/en", title: "CP", start_index: 7, end_index: 12 }] }] };

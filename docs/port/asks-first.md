@@ -123,7 +123,10 @@ vulnerabilities" (`SECURITY.md:85, 188, 264`).
   into place, lapsing after 90 days unused; an unreadable file grants nothing.
 - **The spending cap** (`safety/spend.ts`): `cappedProvider` wraps any provider; `spend/YYYY-MM.jsonl` records
   every billed call (UTC months), read once a month and kept in memory; a failed call that said nothing of its
-  use is counted at its worst case.
+  use is counted at its worst case. **Not one the service never got or refused outright** (`ModelError.unbilled`,
+  2026-12-30): a daily brief on a computer that had no network yet was paused for the month by tries that cost nothing.
+  "Too busy" is a refusal only in the service's own words (`tooBusy`: Anthropic's, OpenAI's): a gateway's 503 can come after
+  the request was passed on. A 400 isn't one: some come after the model has written. A call sent twice is never called free.
 - **The keychain** (`safety/secrets.ts`): macOS through `/usr/bin/security`, values on stdin; a real round trip
   passed on this Mac (2026-11-13).
 - **One refresh at a time across processes** (`safety/file-lock.ts` and `chatGPTSession`'s `shared` option):

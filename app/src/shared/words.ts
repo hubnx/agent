@@ -95,7 +95,7 @@ export const words = {
     copyright: "© 2026 HubNX, Inc.",
   },
   window: {
-    welcomeLine: "It works on this computer, and asks you first before it sends, posts, deletes, spends or installs anything.",
+    welcomeLine: "It works on this computer, and asks you first before it sends an email, adds a skill or sets up a schedule.",
     notRunning: "hubnx Agent isn't running",
     send: "Send",
     stop: "Stop",
@@ -575,7 +575,14 @@ export const words = {
     restartToUpdate: (version: string) => `Restart to update to ${version}`,
     updateWhenDone: (version: string) => `Update to ${version} when done`,
   },
-  appMenu: { conversation: "Conversation", startFresh: "Start fresh", settings: "Settings…", licenses: "Open-source licenses" },
+  appMenu: { conversation: "Conversation", startFresh: "Start fresh", settings: "Settings…", github: "hubnx Agent on GitHub", licenses: "Open-source licenses" },
+  // Under Feedback in Settings: no window ever asks by itself, and nothing is offered for it. The README's own line.
+  praise: {
+    ask: "If you like hubnx Agent, a star on GitHub helps other people find it.",
+    askFromStore: "If you like hubnx Agent, a star on GitHub or a rating in the Microsoft Store helps other people find it.",
+    star: "Star it on GitHub",
+    rate: "Rate it in the Microsoft Store",
+  },
   notifications: {
     cardTitle: "hubnx Agent needs your yes",
     onTitle: "Notifications are on",
@@ -665,7 +672,7 @@ export const words = {
     notSaved: (why: string) => `Not saved: ${why}`,
   },
   firstRun: {
-    welcomeLine: "A personal assistant that works on this computer, and asks you first before it sends, posts, deletes, spends or installs anything.",
+    welcomeLine: "A personal assistant that works on this computer, and asks you first before it sends an email, adds a skill or sets up a schedule.",
     awake: "It works while this computer is on and awake.",
     getStarted: "Get started",
     bringOver: (agent: string) => `Bring over your ${agent} setup`,

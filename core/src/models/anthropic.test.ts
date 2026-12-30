@@ -329,6 +329,20 @@ describe("a conversation whose tools, instructions or earlier messages had chang
     expect(calls.map((call) => call.body["thinking"])).toEqual([undefined, undefined, dropping, dropping]);
   });
 
+  it("cost nothing when Anthropic itself says it's too busy, and only in its own words", async () => {
+    const overloaded = JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "Overloaded" }, request_id: "req_1" });
+    await expect(answering([529, overloaded]).ask()).rejects.toMatchObject({ kind: "overloaded", unbilled: true });
+    for (const other of [[529, "Site is overloaded"], [503, overloaded], [529, refusal("Overloaded")]] as const) {
+      await expect(answering(other).ask()).rejects.toMatchObject({ kind: "overloaded", unbilled: false });
+    }
+  });
+
+  it("is never called free once it was sent twice: what the first request cost isn't known", async () => {
+    const tooMany = [429, refusal("Too many requests")] as const;
+    await expect(answering(tooMany).ask()).rejects.toMatchObject({ kind: "rate_limited", unbilled: true });
+    await expect(answering([400, bound], tooMany).ask()).rejects.toMatchObject({ kind: "rate_limited", unbilled: false });
+  });
+
   it("is told as it is when it's refused again, and no other refusal is sent twice", async () => {
     const again = answering([400, bound]);
     await expect(again.ask()).rejects.toMatchObject({ kind: "bad_request", status: 400 });

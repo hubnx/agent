@@ -38,7 +38,7 @@ export function openAIResponsesProvider(settings: OpenAIResponsesSettings): Mode
     // A plan's preview refuses `max_tool_calls`, so its searches can't be capped by the request.
     webSearch: settings.payer === "chatgpt_plan" ? "uncapped" : "capped",
     async *stream(request: ModelRequest): AsyncGenerator<ModelEvent> {
-      const answer = async function* (asked: ModelRequest) {
+      const answer = async function* (asked: ModelRequest, secondOfCall = false) {
         const body = await postForStream({
           provider: settings.displayName,
           url: `${settings.baseUrl ?? "https://api.openai.com/v1"}/responses`,
@@ -47,6 +47,9 @@ export function openAIResponsesProvider(settings: OpenAIResponsesSettings): Mode
           signal: asked.signal,
           fetch: settings.fetch ?? fetch,
           errorKindFromBody,
+          // "the requested model does not have enough capacity to process your request" (OpenAI's error codes, read 2026-12-30).
+          tooBusy: { status: 503, field: "code", word: "server_is_overloaded" },
+          secondOfCall,
         });
         yield* readResponseStream(settings.displayName, body, asked.signal);
       };
@@ -64,7 +67,7 @@ export function openAIResponsesProvider(settings: OpenAIResponsesSettings): Mode
         if (begun || !request.webSearch?.storedOnly || !(error instanceof ModelError) || error.kind !== "bad_request" || error.usage) throw error;
       }
       const { webSearch: _refused, ...withoutSearch } = request;
-      yield* answer(withoutSearch);
+      yield* answer(withoutSearch, true);
     },
   };
 }

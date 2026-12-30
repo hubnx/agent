@@ -270,6 +270,10 @@ dialog.sheet::backdrop {
   font-size: 14px;
 }
 
+.settings-praise {
+  margin-top: 14px;
+}
+
 .settings-label {
   display: block;
 }

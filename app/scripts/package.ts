@@ -230,7 +230,7 @@ export async function packageApp(target: PackageTarget, options: PackageOptions)
         syncDesktopName: true,
         maintainer: "Hub Nexus <agent@hubnx.com>",
         synopsis: "A personal AI agent that asks first",
-        description: "hubnx Agent works through your own chat apps, remembers you and acts for you, asking before anything that sends, spends or changes.",
+        description: "hubnx Agent works through your own chat apps, remembers you and acts for you. It asks before it sends an email, adds a skill or sets up a schedule.",
         files: [...notHere(["srt-win"]), ...noWindowsSandbox],
       },
       appImage: { artifactName: download },

@@ -57,7 +57,7 @@ What's missing for you, or where did it trip you up? [Open an issue](https://git
 - **Skills and tool servers**: `SKILL.md` skills and local MCP servers, each installed only on the person's yes.
 - **Headless, on a Mac for now**: the command in `cli/` runs it without a window on a Mac that's always on, with
   Telegram as its window. It keeps keys in the Mac's keychain, so Linux and Windows wait for a key store of their own.
-- **Tested**: over 1,300 tests, 19 checks that drive the real app's window (hidden), and proofs that install its packages on Mac, Windows and Linux and update them.
+- **Tested**: over 1,300 tests, 20 checks that drive the real app's window (hidden), and proofs that install its packages on Mac, Windows and Linux and update them.
 
 ## Build it yourself
 

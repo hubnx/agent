@@ -49,7 +49,7 @@ export function anthropicProvider(settings: AnthropicSettings): ModelProvider {
     displayName,
     webSearch: "capped",
     async *stream(request: ModelRequest): AsyncGenerator<ModelEvent> {
-      const send = (controls?: typeof droppingUnfit) =>
+      const send = (controls?: typeof droppingUnfit, secondOfCall = false) =>
         postForStream({
           provider: displayName,
           url: `${settings.baseUrl ?? "https://api.anthropic.com"}/v1/messages`,
@@ -57,13 +57,16 @@ export function anthropicProvider(settings: AnthropicSettings): ModelProvider {
           body: { ...requestBody(request), ...controls?.body },
           signal: request.signal,
           fetch: settings.fetch ?? fetch,
+          // "529 - overloaded_error: The API is temporarily overloaded" (Anthropic's errors page, read 2026-12-30).
+          tooBusy: { status: 529, field: "type", word: "overloaded_error" },
+          secondOfCall,
         });
       // Read once: another call refused meanwhile changes the set.
       const controls = refused.has(request.model) ? droppingUnfit : undefined;
       const body = await send(controls).catch((error: unknown) => {
         if (controls || !(error instanceof ModelError) || error.kind !== "bad_request" || !error.message.includes(boundElsewhere)) throw error;
         refused.add(request.model);
-        return send(droppingUnfit);
+        return send(droppingUnfit, true);
       });
       yield* readMessageStream(displayName, body, request.signal);
     },

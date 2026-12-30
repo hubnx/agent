@@ -168,8 +168,13 @@ export class ModelError extends Error {
   readonly spendingLimit: "overall" | "schedule" | "task_allowance" | null;
   /** For a refusal at a limit: what the refused call could have cost, and what had been spent (step 3's review, core 1). */
   readonly refusedUsd: { readonly worstCase: number; readonly spent: number } | null;
+  /**
+   * The service can't have charged for the call: it never got the request, or refused it before any model ran (http.ts). The
+   * spending cap counts nothing for it; any other failure that says nothing of its use counts at its worst case.
+   */
+  readonly unbilled: boolean;
 
-  constructor(options: { kind: ModelErrorKind; provider: string; message: string; status?: number; usage?: Usage | null; retryAfterMs?: number | null; spendingLimit?: "overall" | "schedule" | "task_allowance"; refusedUsd?: { readonly worstCase: number; readonly spent: number }; cause?: unknown }) {
+  constructor(options: { kind: ModelErrorKind; provider: string; message: string; status?: number; usage?: Usage | null; retryAfterMs?: number | null; spendingLimit?: "overall" | "schedule" | "task_allowance"; refusedUsd?: { readonly worstCase: number; readonly spent: number }; unbilled?: boolean; cause?: unknown }) {
     super(`${options.provider}: ${options.message}`, { cause: options.cause });
     this.name = "ModelError";
     this.kind = options.kind;
@@ -179,6 +184,7 @@ export class ModelError extends Error {
     this.retryAfterMs = options.retryAfterMs ?? null;
     this.spendingLimit = options.spendingLimit ?? null;
     this.refusedUsd = options.refusedUsd ?? null;
+    this.unbilled = options.unbilled ?? false;
   }
 
   /** The same failure, carrying the usage seen before it. */

@@ -34,8 +34,9 @@ Then the proof and screenshots, a fresh review, and a check of the result: about
 
 ## 2b: the first run
 
-1. **Welcome**: one line of what hubnx Agent is ("works on this computer, and asks you first before it sends, posts,
-   deletes, spends or installs anything"), that it works while this computer is on and awake, and Get started.
+1. **Welcome**: one line of what hubnx Agent is ("works on this computer, and asks you first before it sends an
+   email, adds a skill or sets up a schedule": what its code asks about, since 0.3.2), that it works while this computer
+   is on and awake, and Get started.
 2. **Choose your AI**, three choices, each with what it costs:
    - Use your ChatGPT plan: Sign in with ChatGPT, in the browser, back to the app (`chatgpt-sign-in.ts`, built and
      tested against a stand-in for OpenAI's sign-in in v0).

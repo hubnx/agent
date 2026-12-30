@@ -108,7 +108,7 @@ function reply(messages: readonly ChatMessage[]): object[] {
   }
   if (/what can you do/i.test(asked)) {
     return say(
-      "I can take things off your hands here, and I **ask first** before anything that sends, posts, deletes or spends. For example:\n\n- \"Remind me every weekday at 8 to take my pills\"\n- \"Watch this page and tell me when the price drops: [a link]\"\n- \"Remember that I'm vegetarian\"",
+      "I can take things off your hands here, and I **ask first** before I send an email, add a skill or set up a schedule. For example:\n\n- \"Remind me every weekday at 8 to take my pills\"\n- \"Watch this page and tell me when the price drops: [a link]\"\n- \"Remember that I'm vegetarian\"",
     );
   }
   return say("OK.");
