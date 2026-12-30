@@ -123,6 +123,7 @@ async function start(): Promise<void> {
       // The person's own bot beside the window once one is kept: one conversation on both (v1-step3.md › 3a).
       channels: [(answer) => (window = appChannel({ dataFolder, attachments: { toolsFolder: current.toolsFolder, timeZone: current.timeZone }, onMessage: answer, onEvent: forward, onProblem: problem })), ...(telegramToken ? [telegramChannelMaker({ dataFolder, token: telegramToken, attachments: { toolsFolder: current.toolsFolder, timeZone: current.timeZone }, onProblem: problem, ...(telegramBase() ? { base: telegramBase()! } : {}) })] : []), ...(discordToken ? [discordChannelMaker({ dataFolder, token: discordToken, attachments: { toolsFolder: current.toolsFolder, timeZone: current.timeZone }, onProblem: problem, ...(discordBase() ? { base: discordBase()! } : {}) })] : [])],
       onProblem: problem,
+      onScheduleSaid: (said) => toMain({ type: "schedule_said", said }),
       // The mailbox's app password, read from the key store at each mail step, never held in the conversation.
       emailPassword: () => secrets.get(secretNames.emailPassword),
       emailStandIn: emailStandIn(),

@@ -98,7 +98,8 @@ export function scheduleTools(options: {
           const existing = namedNow(asked.target);
           return existing ? { ...scheduleCard(`Start “${existing.definition.name}” again`, existing.definition, { now: now(), setUpAt: new Date(existing.definition.setUpAt) }), done: "Started again", notDone: "Not started", undoable: true } : { summary: `Start the schedule “${asked.target}” again`, object: `the schedule “${asked.target}”`, done: "Started again", notDone: "Not started", undoable: true };
         }
-        // No box of content: the card's title quotes the words the schedule says or does, in full (said once).
+        // The card's title quotes the words the schedule says or does, in full (said once): its box is only for a watched
+        // address that hands something over (scheduleCard).
         const stillPaused = asked.change !== null && namedNow(asked.change)?.pausedBy === "person" ? ["It stays paused until you resume it"] : [];
         // Set up or changed now, so it runs from now.
         const card = scheduleCard(asked.change ? `Change “${asked.change}” to` : "Set up a schedule", asked.draft, { now: now(), setUpAt: now() });

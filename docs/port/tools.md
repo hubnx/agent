@@ -191,7 +191,7 @@ tried; a skill or server couldn't read past its folder. Every confirmed fault is
 
 | Found | Now |
 |---|---|
-| A made-up address counted as seen once a tool echoed it back (a file written and read, an error repeating a path, a listing) | Only the person's words and pages fetched provide seen addresses (`providesAddresses`, set by `web_fetch` alone) |
+| A made-up address counted as seen once a tool echoed it back (a file written and read, an error repeating a path, a listing) | Only the person's words, a page fetched (`opensPage`, `web_fetch` alone), the facts a mail tool gives and a search's sources show an address |
 | A folder swapped for a link between the path check and the change let `write_file` forge the standing yeses and `read_file` read the data folder (1 in a few thousand tries; a command left running could do it in seconds) | With the sandbox, file reads, writes and deletes happen inside it: the system refuses the data folder whatever was checked |
 | Processes outlived the command, its time limit and the stop; a group of its own held the result for as long as it liked | Everything it starts is watched (parent and group) and stopped when it ends; the result comes back without waiting, saying what was left running |
 | A compressed page that stalled ignored the time limit and the stop button | The unpacking is joined to the request, and the turn races every tool against the stop |

@@ -38,16 +38,33 @@ export function openAIResponsesProvider(settings: OpenAIResponsesSettings): Mode
     // A plan's preview refuses `max_tool_calls`, so its searches can't be capped by the request.
     webSearch: settings.payer === "chatgpt_plan" ? "uncapped" : "capped",
     async *stream(request: ModelRequest): AsyncGenerator<ModelEvent> {
-      const body = await postForStream({
-        provider: settings.displayName,
-        url: `${settings.baseUrl ?? "https://api.openai.com/v1"}/responses`,
-        headers: { authorization: `Bearer ${await settings.credential()}` },
-        body: requestBody(settings.payer, request),
-        signal: request.signal,
-        fetch: settings.fetch ?? fetch,
-        errorKindFromBody,
-      });
-      yield* readResponseStream(settings.displayName, body, request.signal);
+      const answer = async function* (asked: ModelRequest) {
+        const body = await postForStream({
+          provider: settings.displayName,
+          url: `${settings.baseUrl ?? "https://api.openai.com/v1"}/responses`,
+          headers: { authorization: `Bearer ${await settings.credential()}` },
+          body: requestBody(settings.payer, asked),
+          signal: asked.signal,
+          fetch: settings.fetch ?? fetch,
+          errorKindFromBody,
+        });
+        yield* readResponseStream(settings.displayName, body, asked.signal);
+      };
+      let begun = false;
+      try {
+        for await (const event of answer(request)) {
+          begun = true;
+          yield event;
+        }
+        return;
+      } catch (error) {
+        // OpenAI's own Codex sends the option for stored copies on a ChatGPT sign-in too (openai/codex,
+        // core/src/tools/hosted_spec.rs), but OpenAI's pages for other apps on a plan don't name it (both read 2026-12-29):
+        // a request refused with it is asked again without searching, never with pages opened live.
+        if (begun || !request.webSearch?.storedOnly || !(error instanceof ModelError) || error.kind !== "bad_request" || error.usage) throw error;
+      }
+      const { webSearch: _refused, ...withoutSearch } = request;
+      yield* answer(withoutSearch);
     },
   };
 }
@@ -56,7 +73,9 @@ export function requestBody(payer: OpenAIResponsesSettings["payer"], request: Mo
   const functions = request.tools.map(toWireFunction);
   const ours = functions.length === 0 ? [] : payer === "chatgpt_plan" ? [{ type: "namespace", name: planNamespace, description: "hubnx Agent's tools", tools: functions }] : functions;
   // OpenAI's hosted search beside our tools; `max_tool_calls` counts only built-in tools, so it caps the searches.
-  const tools = request.webSearch ? [...ours, { type: "web_search" }] : ours;
+  // Its search also opens pages (`open_page`), at an address the model writes; without access to the live web it reads
+  // OpenAI's own copies (developers.openai.com/api/docs/guides/tools-web-search › Live internet access).
+  const tools = request.webSearch ? [...ours, { type: "web_search", ...(request.webSearch.storedOnly ? { external_web_access: false } : {}) }] : ours;
   return {
     model: request.model,
     ...(request.system !== "" ? { instructions: request.system } : {}),

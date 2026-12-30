@@ -21,6 +21,18 @@ import {
 const apiVersion = "2026-10-21";
 const replayFormat = "anthropic-messages";
 
+/**
+ * Claude's reasoning goes back signed, bound to the instructions, tools and messages it was written after. The search's
+ * limit is part of its tool and counts down within a request (turn.ts), so after a search newer models refuse the next
+ * call, and every one after it. Such a call is sent again with the setting the refusal itself names, and the conversation
+ * goes on without the reasoning that no longer fits (platform.claude.com › Preserved thinking, read 2026-12-29).
+ */
+const boundElsewhere = "bound to a different conversation";
+const droppingUnfit = {
+  headers: { "anthropic-beta": "thinking-binding-controls-2026-08-01" },
+  body: { thinking: { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } } },
+};
+
 export type AnthropicSettings = {
   readonly apiKey: string;
   /** Anthropic's API unless a test or a compatible endpoint says otherwise. */
@@ -31,17 +43,27 @@ export type AnthropicSettings = {
 
 export function anthropicProvider(settings: AnthropicSettings): ModelProvider {
   const displayName = "Anthropic";
+  // The models that refused reasoning once. Anthropic keeps no memory of the setting, so it goes with every later call.
+  const refused = new Set<string>();
   return {
     displayName,
     webSearch: "capped",
     async *stream(request: ModelRequest): AsyncGenerator<ModelEvent> {
-      const body = await postForStream({
-        provider: displayName,
-        url: `${settings.baseUrl ?? "https://api.anthropic.com"}/v1/messages`,
-        headers: { "x-api-key": settings.apiKey, "anthropic-version": apiVersion },
-        body: requestBody(request),
-        signal: request.signal,
-        fetch: settings.fetch ?? fetch,
+      const send = (controls?: typeof droppingUnfit) =>
+        postForStream({
+          provider: displayName,
+          url: `${settings.baseUrl ?? "https://api.anthropic.com"}/v1/messages`,
+          headers: { "x-api-key": settings.apiKey, "anthropic-version": apiVersion, ...controls?.headers },
+          body: { ...requestBody(request), ...controls?.body },
+          signal: request.signal,
+          fetch: settings.fetch ?? fetch,
+        });
+      // Read once: another call refused meanwhile changes the set.
+      const controls = refused.has(request.model) ? droppingUnfit : undefined;
+      const body = await send(controls).catch((error: unknown) => {
+        if (controls || !(error instanceof ModelError) || error.kind !== "bad_request" || !error.message.includes(boundElsewhere)) throw error;
+        refused.add(request.model);
+        return send(droppingUnfit);
       });
       yield* readMessageStream(displayName, body, request.signal);
     },

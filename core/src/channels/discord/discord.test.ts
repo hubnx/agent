@@ -614,11 +614,15 @@ describe("the connection", () => {
 
   it("drops a connection whose heartbeats go unanswered, and resumes on a new one", async () => {
     const { channel } = await paired();
+    const dropped = discord.connectionsMade() - 1;
+    const answered = discord.heartbeats(dropped);
     discord.stopAcknowledging();
     await until(() => discord.resumes.length >= 1, 8_000);
     discord.acknowledgeAgain();
     await until(() => channel.connected());
-    expect(discord.heartbeats()).toBeGreaterThan(1);
+    // One unanswered is enough; the first beat comes at a random moment, so there may have been none before. The new
+    // connection's own beats don't count.
+    expect(discord.heartbeats(dropped)).toBeGreaterThan(answered);
     expect(discord.identifies).toHaveLength(1);
   });
 

@@ -4,11 +4,11 @@
 import { link, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tryFileLock } from "../safety/file-lock.ts";
 import type { CheckResult, CheckSpec, CheckState } from "./checks.ts";
 import { fold, scheduleStore, type Action, type ScheduleDefinition, type ScheduleEvent } from "./record.ts";
-import { scheduleRunner, type ModelRun, type ModelRunResult, type ScheduleHost } from "./runner.ts";
+import { scheduleRunner, type ModelRun, type ModelRunResult, type SaidBy, type ScheduleHost } from "./runner.ts";
 import { parseTiming, type Timing } from "./timing.ts";
 
 let folder: string;
@@ -21,15 +21,18 @@ afterEach(async () => {
 
 type Clock = { now: Date };
 
-function harness(clock: Clock, options: { check?: (spec: CheckSpec, saved: CheckState) => Promise<CheckResult>; model?: (run: ModelRun) => Promise<ModelRunResult>; timeZone?: string } = {}) {
+function harness(clock: Clock, options: { check?: (spec: CheckSpec, saved: CheckState) => Promise<CheckResult>; model?: (run: ModelRun) => Promise<ModelRunResult>; tell?: (text: string) => Promise<void>; timeZone?: string } = {}) {
   const told: string[] = [];
+  const by: SaidBy[] = [];
   const modelRuns: ModelRun[] = [];
   let checks = 0;
   const errors: unknown[] = [];
   const host: ScheduleHost = {
     dataFolder: folder,
-    tell: async (text) => {
+    tell: async (text, from) => {
+      await options.tell?.(text);
       told.push(text);
+      by.push(from);
     },
     askModel: async (run) => {
       modelRuns.push(run);
@@ -47,6 +50,7 @@ function harness(clock: Clock, options: { check?: (spec: CheckSpec, saved: Check
   return {
     runner,
     told,
+    by,
     modelRuns,
     errors,
     checks: () => checks,
@@ -93,6 +97,53 @@ describe("an idle schedule costs nothing (the roadmap's proof for step 6)", () =
     expect(await readFile(join(folder, "schedules", "s1.jsonl"), "utf8")).toBe(recordBefore);
     expect(await run.runner.store.quiet("s1")).toMatchObject({ lastQuietSlot: "2026-11-14T00:00:00.000Z" });
   }, 120_000);
+});
+
+describe("whose words they are, and whether the person chose this very hour (a notice's title and its sound)", () => {
+  const tell = { kind: "tell" as const, text: "Take your pills" };
+  const atHalfPastSix = { timing: { kind: "daily", times: ["06:30"] }, zone: "UTC", setUpAt: "2026-11-12T12:00:00.000Z", name: "Pills" };
+
+  it("says so for a reminder, a brief and a check on their time, and not a few minutes later", async () => {
+    await define({ ...atHalfPastSix, id: "a", action: tell });
+    await define({ ...atHalfPastSix, id: "b", name: "Brief" });
+    await define({ ...atHalfPastSix, id: "c", name: "Shop", check: { kind: "page_changed", url: "https://example.com/" }, action: { kind: "tell_finding" } });
+    const found = async (): Promise<CheckResult> => ({ kind: "found", finding: "A new price", outsideContent: "the page example.com", state: null });
+    const onTime = harness({ now: new Date() }, { check: async (spec) => (spec.kind === "always" ? { kind: "found", finding: null, outsideContent: null, state: null } : found()) });
+    await onTime.tickAt("2026-11-13T06:30:20.000Z");
+    await onTime.tickAt("2026-11-13T06:30:40.000Z");
+    expect(onTime.by.toSorted((one, other) => one.schedule.localeCompare(other.schedule))).toEqual(["Brief", "Pills", "Shop"].map((schedule) => ({ schedule, atChosenHour: true })));
+    // The computer slept until 7:10 the next day: none of them comes at the hour the person chose.
+    onTime.by.length = 0;
+    await onTime.tickAt("2026-11-14T07:10:00.000Z");
+    await onTime.tickAt("2026-11-14T07:10:20.000Z");
+    expect(onTime.by.map((each) => each.atChosenHour)).toEqual([false, false, false]);
+  });
+
+  it("never for one that comes every so many minutes, one run by hand, or a schedule's own trouble", async () => {
+    await define({ timing: { kind: "every", minutes: 60 }, zone: "UTC", setUpAt: "2026-11-13T02:00:00.000Z", name: "Water", action: { kind: "tell", text: "Water the plants" } });
+    const run = harness({ now: new Date() });
+    await run.tickAt("2026-11-13T03:00:10.000Z");
+    expect(run.by).toEqual([{ schedule: "Water", atChosenHour: false }]);
+    await define({ ...atHalfPastSix, id: "by-hand", action: tell });
+    await run.runner.runNow("by-hand");
+    expect(run.by.at(-1)).toEqual({ schedule: "Pills", atChosenHour: false });
+    await define({ ...atHalfPastSix, id: "failing", name: "Brief" });
+    const failing = harness({ now: new Date() }, { model: async () => ({ kind: "failed", notice: "The AI was busy.", scheduleLimit: false }) });
+    await failing.tickAt("2026-11-13T06:30:20.000Z");
+    expect(failing.by).toContainEqual({ schedule: "Brief", atChosenHour: false });
+    expect(failing.by.filter((each) => each.schedule === "Brief")).toHaveLength(1);
+  });
+
+  it("not once a brief's answer took over a quarter of an hour, as when it waited for a yes", async () => {
+    await define({ ...atHalfPastSix, name: "Brief" });
+    const clock = { now: new Date() };
+    let minutes = 14;
+    const run = harness(clock, { model: async () => ((clock.now = new Date(clock.now.getTime() + minutes * 60_000)), { kind: "replied", text: "Rain all day" }) });
+    await run.tickAt("2026-11-13T06:30:20.000Z");
+    minutes = 16;
+    await run.tickAt("2026-11-14T06:30:20.000Z");
+    expect(run.by.map((each) => each.atChosenHour)).toEqual([true, false]);
+  });
 });
 
 describe("after sleep, a schedule runs once (Claude's #99394, Hermes's #59229)", () => {
@@ -152,6 +203,99 @@ describe("a run is never repeated", () => {
     expect(run.told).toHaveLength(1);
     await run.tickAt("2026-11-14T08:00:00.000Z");
     expect(run.modelRuns).toHaveLength(1);
+  });
+
+  it("but says a reminder and a watch's find again, which the crash may have kept from the person", async () => {
+    const claimed = (runId: string, finding: string | null): ScheduleEvent[] => [{ type: "run_claimed", at: "2026-11-13T08:00:01.000Z", runId, slot: "2026-11-13T08:00:00.000Z", finding, outsideContent: null }];
+    const once = { timing: { kind: "once", date: "2026-11-13", time: "08:00" }, zone: "UTC", setUpAt: "2026-11-12T12:00:00.000Z" };
+    await define({ ...once, id: "a", name: "Pills", action: { kind: "tell", text: "Take the white one" } }, claimed("dead-a", null));
+    await define({ ...once, id: "b", timing: { kind: "every", minutes: 60 }, name: "Shop", check: { kind: "page_changed", url: "https://example.com/" }, action: { kind: "tell_finding" } }, claimed("dead-b", "A lamp"));
+    const run = harness({ now: new Date() }, { check: async (_spec, saved) => ({ kind: "nothing_new", state: saved }) });
+    await run.tickAt("2026-11-13T08:01:00.000Z");
+    const due = "\n(Due today at 8:00 AM (UTC time), just as hubnx Agent stopped: it may have come already.)";
+    expect(run.told.toSorted()).toEqual([`Shop: A lamp${due}`, `Take the white one${due}`]);
+    expect(run.by).toContainEqual({ schedule: "Pills", atChosenHour: true });
+    expect(run.by).toContainEqual({ schedule: "Shop", atChosenHour: false });
+    await run.tickAt("2026-11-13T08:02:00.000Z");
+    expect(run.told).toHaveLength(2);
+  });
+
+  const lamp = "Shop: A lamp\n(Due today at 8:00 AM (UTC time), just as hubnx Agent stopped: it may have come already.)";
+  const watch = { id: "shop", name: "Shop", timing: { kind: "every", minutes: 60 }, zone: "UTC", check: { kind: "page_changed", url: "https://example.com/" }, action: { kind: "tell_finding" }, setUpAt: "2026-11-12T12:00:00.000Z" } as const;
+  const found = { runId: "dead", slot: "2026-11-13T08:00:00.000Z", finding: "A lamp", outsideContent: "the page example.com" } as const;
+  const claimed: ScheduleEvent = { type: "run_claimed", at: "2026-11-13T08:00:01.000Z", ...found };
+
+  it("and at the start after that, when closing comes again while the channels still start", async () => {
+    await define(watch, [claimed]);
+    const channels = Promise.withResolvers<void>();
+    channels.promise.catch(() => undefined);
+    const closing = harness({ now: new Date("2026-11-13T08:01:00.000Z") }, { tell: () => channels.promise });
+    await closing.runner.tick();
+    const stopped = closing.runner.stop();
+    channels.reject(new Error("it was closed while starting"));
+    await stopped;
+    expect(closing.told).toEqual([]);
+    const next = harness({ now: new Date() }, { check: async (_spec, saved) => ({ kind: "nothing_new", state: saved }) });
+    await next.tickAt("2026-11-13T08:02:00.000Z");
+    expect(next.told).toEqual([lamp]);
+  });
+
+  it("and a minute later when no channel took it, saying where what it found was cut", async () => {
+    await define(watch, [{ ...claimed, finding: "x".repeat(6_000) }]);
+    let reached = false;
+    const run = harness({ now: new Date() }, { tell: async () => void (reached || (await Promise.reject(new Error("No channel took the message")))), check: async (_spec, saved) => ({ kind: "nothing_new", state: saved }) });
+    await run.tickAt("2026-11-13T08:01:00.000Z");
+    expect([run.told, run.errors.length]).toEqual([[], 1]);
+    reached = true;
+    await run.tickAt("2026-11-13T08:02:00.000Z");
+    expect(run.told).toEqual([expect.stringMatching(/^Shop: x{6000}…\n\(Due today at 8:00 AM/)]);
+  });
+
+  it("and holds no other schedule back while it waits to be told", async () => {
+    for (const id of ["a", "b"]) await define({ ...watch, id }, [{ ...claimed, runId: id }]);
+    await define({ id: "c", name: "Pills", timing: { kind: "daily", times: ["08:01"] }, zone: "UTC", action: { kind: "tell", text: "Take the white one" }, setUpAt: watch.setUpAt });
+    const channels = Promise.withResolvers<void>();
+    const run = harness({ now: new Date("2026-11-13T08:01:00.000Z") }, { tell: (text) => (text.startsWith("Shop") ? channels.promise : Promise.resolve()), check: async (spec, saved) => (spec.kind === "always" ? { kind: "found", finding: null, outsideContent: null, state: null } : { kind: "nothing_new", state: saved }) });
+    for (let tries = 0; tries < 300 && run.told.length === 0; tries++) {
+      await run.runner.tick();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(run.told).toEqual(["Take the white one"]);
+    channels.resolve();
+    await run.runner.settled();
+    expect(run.told).toEqual(["Take the white one", lamp, lamp]);
+  });
+
+  it("once a start, and never what this one told, while the record can't be written", async () => {
+    await define(watch, [claimed]);
+    await define({ id: "pills", name: "Pills", timing: { kind: "daily", times: ["08:01"] }, zone: "UTC", action: { kind: "tell", text: "Take the white one" }, setUpAt: watch.setUpAt });
+    const run = harness({ now: new Date() });
+    vi.spyOn(run.runner.store, "change").mockRejectedValue(new Error("ENOSPC"));
+    await run.tickAt("2026-11-13T08:01:00.000Z");
+    await run.tickAt("2026-11-13T08:02:00.000Z");
+    expect(run.told.toSorted()).toEqual([lamp, "Take the white one"]);
+    expect(run.errors).toHaveLength(4);
+  });
+
+  it("with what it found from the status, where 0.3.0 moved the record to the archive in the middle of it", async () => {
+    const definition = await define(watch, [claimed]);
+    const { runId, slot } = found;
+    const state = { definition, status: "active", pausedBy: null, pausedMonth: null, lastSlot: slot, openRun: { runId, slot }, lastClaimRunId: runId, failuresInRow: 0, lastCause: null, failingToldAt: null, lastEnded: null };
+    await writeFile(join(folder, "schedules", "shop.jsonl"), `${JSON.stringify({ type: "snapshot", at: slot, state })}\n`);
+    await writeFile(join(folder, "schedules", "shop.status.json"), JSON.stringify({ checkOf: "any", check: { hash: "2" }, checkSlot: slot, pending: found }));
+    const run = harness({ now: new Date() }, { check: async (_spec, saved) => ({ kind: "nothing_new", state: saved }) });
+    await run.tickAt("2026-11-13T08:01:00.000Z");
+    expect(run.told).toEqual([lamp]);
+  });
+
+  it("as the schedule was when it ran, not as it was changed since", async () => {
+    await define(watch, [claimed]);
+    await define({ ...watch, check: { kind: "always" }, timing: { kind: "daily", times: ["20:00"] }, action: { kind: "tell", text: "Call the shop" }, setUpAt: "2026-11-13T08:00:30.000Z" });
+    const run = harness({ now: new Date() });
+    await run.tickAt("2026-11-13T08:01:00.000Z");
+    expect(run.told).toEqual([lamp]);
+    await run.tickAt("2026-11-13T20:00:00.000Z");
+    expect(run.told.at(-1)).toBe("Call the shop");
   });
 
   it("runs once when two hubnx Agent windows tick at the same moment", async () => {

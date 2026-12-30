@@ -8,8 +8,11 @@ import type { AskedCard } from "../../agent/guard.ts";
 import type { CardOutcome, Receipt } from "../channel.ts";
 import type { SavedAttachment } from "../saved-attachments.ts";
 
-/** A card as the window shows it: the asked card without the tool's inner name. */
-export type CardView = Omit<AskedCard, "tool">;
+/**
+ * A card as the window shows it: the asked card without the tool's inner name. `setsSchedule`: it sets up, changes or
+ * resumes a schedule, so its yes is one to that schedule's notices too (app/src/window/main.ts).
+ */
+export type CardView = Omit<AskedCard, "tool"> & { readonly setsSchedule?: true };
 
 export type ThreadEntry =
   /**

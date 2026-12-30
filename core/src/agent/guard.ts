@@ -8,7 +8,7 @@ import { addressesInText } from "../email/address.ts";
 import { addressesIn, normalAddress } from "../web/fetch.ts";
 import { decide, type ApprovalCard, type DescribeContext, type Grant, type MailSeen, type Origin, type Provenance, type ToolSafety } from "../safety/gate.ts";
 import type { GrantStore } from "../safety/grants.ts";
-import { isPersonsOwn, type LogEvent } from "./session-log.ts";
+import { isPersonsOwn, originalCallId, type LogEvent } from "./session-log.ts";
 import { personText } from "./stamp.ts";
 import type { AgentTool, ApprovalDecision, ToolOutcome, TurnSettings } from "./turn.ts";
 
@@ -57,6 +57,35 @@ export type AskedCard = ApprovalCard & {
 /** Shows the card to the person on their channel and waits for a button; the signal ends the wait when the turn is stopped. */
 export type AskPerson = (card: AskedCard, signal: AbortSignal) => Promise<PersonAnswer>;
 
+/** The person's reason as the log keeps it with their no, and the reason read back from there. */
+const noWith = (reason: string) => `you said no: “${reason}”`;
+const reasonIn = (logged: string | null) => /^you said no: “([^]*)”$/.exec(logged ?? "")?.[1] ?? null;
+
+/** What reads the open web alone, or a skill the person installed; anything else read is someone's own words or papers. */
+const readsOpenWeb: ReadonlySet<string> = new Set(["web_search", "web_fetch", "read_skill"]);
+
+/** Files sent with no words: what stands for them names the files, in hubnx Agent's words (message-files.ts), so it's as from the files. */
+const filesAlone = /^Sent the files? “[^]*”\.$/;
+function withFileNamesMarked(content: readonly UserPart[]): readonly UserPart[] {
+  const names = content.flatMap((part) => part.type === "text" && part.cameFrom?.kind === "file" ? [{ type: "text" as const, text: part.cameFrom.named, cameFrom: part.cameFrom }] : []);
+  const first = names[0];
+  if (!first) return content;
+  return content.flatMap<UserPart>((part) => {
+    if (part.type !== "text" || part.cameFrom || !filesAlone.test(part.text)) return [part];
+    // The first source wins. Read each name under its own source before the combined line, which a person can also type.
+    return [...names, { ...part, cameFrom: first.cameFrom }];
+  });
+}
+
+/** Every text in a call's input, whole: as JSON, a new line in it would read as part of an address. */
+const wordsIn = (input: unknown): string[] => (typeof input === "string" ? [input] : typeof input === "object" && input !== null ? Object.values(input).flatMap(wordsIn) : []);
+
+/** One of a list's emails, when nothing says which (a record from before 0.3.1). */
+const someEmail: Origin = { kind: "email", named: "an email" };
+
+/** Where a page's links came from, when the page was opened from there itself. */
+const pageFrom = (origin: Origin): Origin => (origin.named.startsWith("a page ") ? origin : { kind: origin.kind, named: `a page ${origin.named} ${origin.kind === "email" ? "sent" : "linked to"}` });
+
 /** The longest stretch of the person's words a card quotes. */
 const quotedCharacters = 280;
 
@@ -69,7 +98,7 @@ export function guardTurn(options: {
   readonly tools: readonly SafeTool[];
   /** The current series' events, after its `series_started`. */
   readonly events: readonly LogEvent[];
-  /** The whole conversation, compactions included: who sent what is read from all of it (step 5's review, S6). */
+  /** The whole conversation, compactions included: what was shown, and who sent it, is read from all of it (step 5's review, S6). */
   readonly history?: readonly LogEvent[];
   /** The outside content the series carried over from before its last compaction. */
   readonly carriedOver: string | null;
@@ -78,8 +107,6 @@ export function guardTurn(options: {
   /** Appends to the session's log: each judgment, for the person's log. */
   readonly record: (event: LogEvent) => Promise<void>;
   readonly answerTimeoutMs?: number;
-  /** The person's own words a compaction carried over (its quotes): addresses in them count as seen. */
-  readonly carriedWords?: readonly string[];
   /** The person's time zone, for the card's times; UTC when not given. */
   readonly timeZone?: string;
   /** A schedule's run, named on its cards; otherwise the person's own conversation, quoted on them. */
@@ -89,131 +116,210 @@ export function guardTurn(options: {
   /** The reason the person gave with a no to the card for this call ("No, because…"), once; null when none. Taken after every ask, whatever its outcome. */
   readonly noReason?: (callId: string) => string | null;
   readonly now?: () => Date;
-}): { readonly tools: readonly AgentTool[]; readonly approve: TurnSettings["approve"]; readonly approveRound: NonNullable<TurnSettings["approveRound"]>; readonly notePersonWords: (content: readonly UserPart[]) => void; readonly noteSearched: (sources: readonly WebSource[]) => Promise<void> } {
+}): { readonly tools: readonly AgentTool[]; readonly approve: TurnSettings["approve"]; readonly approveRound: NonNullable<TurnSettings["approveRound"]>; readonly record: (event: LogEvent) => Promise<void>; readonly notePersonWords: (content: readonly UserPart[]) => void; readonly noteSearched: (sources: readonly WebSource[]) => Promise<void>; readonly searchStoredOnly: () => boolean } {
   const now = options.now ?? (() => new Date());
   const byName = new Map(options.tools.map((tool) => [tool.spec.name, tool]));
   let cameAfter = outsideContentRead(options.events) ?? options.carriedOver;
-  // Addresses the conversation has shown: the person's messages (a file's or a forwarded message's words included, which
-  // a card then asks about) and pages read (tools that provide addresses), never the model's own words or anything
-  // that can repeat them, so a made-up address carrying data out
-  // (`?q=<private data>`) is refused (docs/port/tools.md › 5).
-  const addressesSeen = new Set<string>((options.carriedWords ?? []).flatMap(addressesIn));
-  const noteText = (text: string) => {
-    for (const address of addressesIn(text)) addressesSeen.add(address);
-  };
-  // What an email, a file or a forwarded message showed and the person never gave, with where each came from
-  // (v1-step5.md › decision 2; 0.3 review, finding 2): a link from one opens only on a card, even one appearing word for
-  // word; a send to an address from one says so. An email is read from the messages' own headers (a mail tool's `mail`
-  // facts), never from the words of its output, which the email's sender writes (step 5's review, E3 and E4); a file's
-  // or a forwarded message's words are marked by the channel that took them (`UserPart.cameFrom`).
-  const personLinks = new Set<string>((options.carriedWords ?? []).flatMap(addressesIn));
-  const personEmails = new Set<string>((options.carriedWords ?? []).flatMap(addressesInText));
-  const outsideAddresses = new Map<string, Origin>();
+  // Whether anything but the open web was read: an email, a file, a calendar, a forwarded message. From then on the AI
+  // company's own search, which no card stands before, opens no page live (v1-step5.md › decision 2). What a switch of AI
+  // handed over can hold a file's words and doesn't say so, so it always counts: only a handover gives a conversation's
+  // first series a summary. What a compaction carried over is in the history.
+  const first = options.history?.find((event) => event.type === "series_started");
+  let readElsewhere = first ? first.summary !== null || first.outsideContentRead !== null : options.carriedOver !== null;
+  // Who showed each web address of the conversation (v1-step5.md › decision 2). The person: it opens. Someone else's words,
+  // an email's, a file's, a forwarded message's, or a page's that one of those linked to: only on a card, though a search
+  // or another page showed it too. Only the open web, a page read or a search's sources: it opens. Nobody: it's refused,
+  // since one the model made up can carry data out (`?q=<private data>`; docs/port/tools.md › 5), so nothing that can repeat
+  // the model's own words is read for one. An email address someone else's words showed is said on a send's card.
+  const addressesSeen = new Set<string>();
+  const personLinks = new Set<string>();
+  const personEmails = new Set<string>();
   const outsideLinks = new Map<string, Origin>();
   const outsideLinkPaths = new Map<string, Origin>();
+  const outsideEmails = new Map<string, Origin>();
+  const refusedLinkPaths = new Set<string>();
+  const refusedEmails = new Set<string>();
+  // Links and addresses promoted only by a no's reason in the current step: a parallel sibling result logged later still
+  // wins over them, so live and replay agree regardless of which finished first.
+  const stepNoLinks = new Set<string>();
+  const stepNoEmails = new Set<string>();
+  // Calls from an active logged turn whose results will arrive in request order through `record`.
+  const deferredCalls = new Set<string>();
+  // Each message read, by its Message-ID, from its own headers: never from its words, which its sender writes (step 5's
+  // review, E3 and E4).
   const mailMessages = new Map<string, { readonly sender: string; readonly subject: string }>();
-  const noteOutsideLink = (url: string, origin: Origin) => {
-    const normal = normalAddress(url);
-    if (!normal || personLinks.has(normal)) return;
-    if (!outsideLinks.has(normal)) outsideLinks.set(normal, origin);
-    const path = linkPath(normal);
-    if (path && !outsideLinkPaths.has(path)) outsideLinkPaths.set(path, origin);
-  };
-  const noteOutsideWords = (origin: Origin, shown: { readonly addresses: readonly string[]; readonly links: readonly string[] }) => {
-    for (const address of shown.addresses) if (!personEmails.has(address) && !outsideAddresses.has(address)) outsideAddresses.set(address, origin);
-    for (const link of shown.links) noteOutsideLink(link, origin);
-  };
-  const noteMail = (seen: MailSeen) => {
-    for (const message of seen.messages) {
-      if (message.messageId) mailMessages.set(message.messageId, { sender: message.sender, subject: message.subject });
-      noteOutsideWords({ kind: "email", named: message.sender }, message);
-    }
-  };
   const provenance: Provenance = {
-    addressOrigin: (address) => outsideAddresses.get(address.trim().toLowerCase()) ?? null,
+    addressOrigin: (address) => {
+      const given = address.trim().toLowerCase();
+      return personEmails.has(given) ? null : (outsideEmails.get(given) ?? null);
+    },
     linkOrigin: (url) => {
       const normal = normalAddress(url);
-      if (!normal || personLinks.has(normal)) return null;
-      return outsideLinks.get(normal) ?? outsideLinkPaths.get(linkPath(normal) ?? "") ?? null;
+      if (normal === null || personLinks.has(normal)) return null;
+      return outsideLinks.get(normal) ?? outsideLinkPaths.get(linkPath(normal)) ?? null;
     },
     message: (messageId) => mailMessages.get(messageId.trim()) ?? null,
-  };
-  /**
-   * A page opened from a link in an email, a file or a forwarded message hands its own links on as from there, so each
-   * needs its own card too: one yes never opens a whole page of addresses (step 5's review, E5).
-   */
-  const outsidePageOrigin = (input: unknown): Origin | null => {
-    let text: string;
-    try {
-      text = JSON.stringify(input) ?? "";
-    } catch {
-      return null;
-    }
-    for (const url of addressesIn(text)) {
-      const origin = provenance.linkOrigin(url);
-      if (origin !== null) return origin.named.startsWith("a page ") ? origin : { kind: origin.kind, named: `a page ${origin.named} ${origin.kind === "email" ? "sent" : "linked to"}` };
-    }
-    return null;
-  };
-  const noteResult = (safety: ToolSafety | undefined, input: unknown, result: { readonly output: string; readonly mail?: MailSeen }, trustMail: boolean) => {
-    if (result.mail && (trustMail || safety?.mailContent)) noteMail(result.mail);
-    const pageOrigin = safety?.providesAddresses ? outsidePageOrigin(input) : null;
-    if (pageOrigin !== null) for (const url of addressesIn(result.output)) noteOutsideLink(url, pageOrigin);
   };
   /** One address, as the web fetch tool compares them (fragment off, host lowercased): unusable ones are left out. */
   const noteAddress = (url: string) => {
     const normal = normalAddress(url);
-    if (normal) addressesSeen.add(normal);
+    if (normal !== null) addressesSeen.add(normal);
+  };
+  /** What the person wrote is theirs, wherever it appeared before. */
+  const notePersonText = (text: string) => {
+    for (const link of addressesIn(text)) {
+      addressesSeen.add(link);
+      personLinks.add(link);
+      stepNoLinks.delete(link);
+    }
+    for (const address of addressesInText(text)) {
+      personEmails.add(address);
+      stepNoEmails.delete(address);
+    }
   };
   /**
-   * The person's own links and addresses are theirs, wherever they appeared before. A file's or a forwarded message's
-   * are outside ones, as an email's are: they never become the person's, and don't take an email's card away.
+   * A no, and the reason the person gave with it: an address only they wrote there is theirs, but a no takes no card away,
+   * since "don't open …" names what it refuses. One that someone else's words showed still asks, and one that a refused
+   * step's calls held is as it was, until the person writes it in a message.
    */
-  const notePersonAddresses = (content: readonly UserPart[]) => {
-    for (const part of content) {
-      if (part.type !== "text") continue;
-      if (part.cameFrom) {
-        noteOutsideWords(part.cameFrom, { addresses: addressesInText(part.text), links: addressesIn(part.text) });
-        continue;
-      }
-      for (const url of addressesIn(part.text)) {
-        const normal = normalAddress(url) ?? url;
-        personLinks.add(normal);
-        outsideLinks.delete(normal);
-      }
-      for (const address of addressesInText(part.text)) {
-        personEmails.add(address);
-        outsideAddresses.delete(address);
+  const noteNo = (reason: string | null, refused: readonly ToolCall[]) => {
+    for (const words of refused.flatMap((call) => wordsIn(call.input))) {
+      for (const link of addressesIn(words)) refusedLinkPaths.add(linkPath(link));
+      for (const address of addressesInText(words)) refusedEmails.add(address);
+    }
+    for (const link of addressesIn(reason ?? "")) {
+      if (refusedLinkPaths.has(linkPath(link))) continue;
+      addressesSeen.add(link);
+      if (provenance.linkOrigin(link) === null && !personLinks.has(link)) {
+        personLinks.add(link);
+        stepNoLinks.add(link);
       }
     }
+    for (const address of addressesInText(reason ?? "")) {
+      if (refusedEmails.has(address) || provenance.addressOrigin(address) !== null || personEmails.has(address)) continue;
+      personEmails.add(address);
+      stepNoEmails.add(address);
+    }
+  };
+  /** What someone else's words showed: the first to show it is the one a card names. */
+  const noteOutside = (origin: Origin, links: readonly string[], emails: readonly string[] = []) => {
+    const note = (known: Map<string, Origin>, shown: string) => void (known.has(shown) || known.set(shown, origin));
+    for (const link of links) {
+      const normal = normalAddress(link);
+      if (normal === null) continue;
+      note(outsideLinks, normal);
+      note(outsideLinkPaths, linkPath(normal));
+    }
+    for (const address of emails) note(outsideEmails, address);
+    for (const link of stepNoLinks) {
+      if (!outsideLinks.has(link) && !outsideLinkPaths.has(linkPath(link))) continue;
+      personLinks.delete(link);
+      stepNoLinks.delete(link);
+    }
+    for (const address of stepNoEmails) {
+      if (!outsideEmails.has(address)) continue;
+      personEmails.delete(address);
+      stepNoEmails.delete(address);
+    }
+  };
+  const noteMail = (seen: MailSeen, output: string) => {
+    for (const message of seen.messages) {
+      if (message.messageId) mailMessages.set(message.messageId, { sender: message.sender, subject: message.subject });
+      noteOutside({ kind: "email", named: message.sender }, message.links, message.addresses);
+      // Only the links these facts name count as shown: the output can also quote the model's own words (an id it made up).
+      for (const link of message.links) noteAddress(link);
+    }
+    // Whatever else the output shows came from those emails too: before 0.3.1 the facts left out a subject's links, and
+    // those past the 100th. With no message, it's only the tool's own words.
+    const [message, ...others] = seen.messages;
+    if (message) noteOutside(others.length === 0 ? { kind: "email", named: message.sender } : someEmail, addressesIn(output), addressesInText(output));
+  };
+  /** What a tool's result showed. `logged`: read back from the log, where a mail tool wrote its facts, even one gone now. */
+  const noteResult = (safety: ToolSafety | undefined, input: unknown, result: Pick<ToolOutcome, "output" | "outcome" | "mail">, logged: boolean) => {
+    if (result.mail && (logged || safety?.mailContent)) noteMail(result.mail, result.output);
+    // A call that failed or never ran showed no page: its words are hubnx Agent's, why not, and the person's own with their no.
+    if (!safety?.opensPage || result.outcome !== "succeeded") return;
+    // Above the page's words 0.3.0 wrote the address as the model had it, with what it put after a "#" or in a part a ".."
+    // takes out again: shown by nobody.
+    const page = safety.opensPage(input);
+    const links = addressesIn(result.output.startsWith(`${page}\n`) ? result.output.slice(page.length) : result.output);
+    for (const link of links) addressesSeen.add(link);
+    // A page opened from a link in an email, a file or a forwarded message hands its own links on as from there, so each
+    // needs its own card too: one yes never opens a whole page of addresses (step 5's review, E5).
+    const origin = provenance.linkOrigin(page);
+    if (origin !== null) noteOutside(pageFrom(origin), links);
   };
   // The person's latest words, which a card quotes as where its step came from.
   let lastWords: { readonly at: string; readonly words: string } | null = null;
-  /** The person's words in this series: their addresses count as seen, and the latest are what a card quotes. */
-  const noteWordsSeen = (content: readonly UserPart[], at: string) => {
-    for (const part of content) if (part.type === "text") noteText(part.text);
+  /**
+   * A message of the person's: their own words in it are theirs. A file's or a forwarded message's are outside ones, as an
+   * email's are: shown, but never the person's, and no card of an email's goes away.
+   */
+  const notePersonWords = (content: readonly UserPart[], at = now().toISOString()) => {
+    stepNoLinks.clear();
+    stepNoEmails.clear();
+    for (const part of withFileNamesMarked(content)) {
+      // A picture can hold words too, and nothing says whose.
+      if (part.type !== "text") {
+        readElsewhere = true;
+        continue;
+      }
+      if (!part.cameFrom) {
+        notePersonText(part.text);
+        continue;
+      }
+      readElsewhere = true;
+      const links = addressesIn(part.text);
+      for (const link of links) addressesSeen.add(link);
+      noteOutside(part.cameFrom, links, addressesInText(part.text));
+    }
     const words = personText(content);
     if (words !== "") lastWords = { at, words: Array.from(words).length > quotedCharacters ? `${Array.from(words).slice(0, quotedCharacters - 1).join("")}…` : words };
   };
-  const notePersonWords = (content: readonly UserPart[], at = now().toISOString()) => {
-    noteWordsSeen(content, at);
-    notePersonAddresses(content);
-  };
   const source = (): CardSource | null => (options.origin ?? (lastWords ? { kind: "person", ...lastWords } : null));
-  // Who sent what, from the whole conversation in order (an address the person gives later is theirs from then on).
-  const callInputs = new Map<string, unknown>();
-  for (const event of options.history ?? options.events) {
-    if (isPersonsOwn(event)) notePersonAddresses(event.content);
-    if (event.type === "assistant_turn") for (const call of event.toolCalls) callInputs.set(call.id, call.input);
-    // Facts in the log were written by a mail tool when it ran, so they hold even if that tool is gone now.
-    if (event.type === "tool_result") noteResult(byName.get(event.toolName)?.safety, callInputs.get(event.toolCallId), event, true);
-  }
-  for (const event of options.events) {
-    if (isPersonsOwn(event)) noteWordsSeen(event.content, event.at);
-    if (event.type === "tool_result" && byName.get(event.toolName)?.safety.providesAddresses) noteText(event.output);
+  // What was shown, and who sent it, from the whole conversation in order, so a compaction forgets nothing, and a page's
+  // links stay as from the email it was opened from though the person writes that link themselves afterwards.
+  // A result's page is in its call: the latest with its id, and the first of two in one step, the only one that ran
+  // (turn.ts › runTools). A card asked again ran the conversation's first call with its id (session.ts › askAgain).
+  const latestCalls = new Map<string, ToolCall & { readonly step: readonly ToolCall[] }>();
+  const firstCalls = new Map<string, ToolCall>();
+  // The calls the latest step asked for together, which a no's reason may speak of.
+  let step: readonly ToolCall[] = [];
+  const noteStep = (event: Extract<LogEvent, { type: "assistant_turn" }>, deferResults: boolean) => {
+    step = event.toolCalls;
+    stepNoLinks.clear();
+    stepNoEmails.clear();
+    deferredCalls.clear();
+    for (const call of event.toolCalls.toReversed()) latestCalls.set(call.id, { ...call, step: event.toolCalls });
+    for (const call of event.toolCalls) {
+      if (!firstCalls.has(call.id)) firstCalls.set(call.id, call);
+      if (deferResults) deferredCalls.add(call.id);
+    }
     // Pages a search cited earlier in the conversation stay openable (agent finding 8).
-    if (event.type === "assistant_turn") for (const source of event.sources ?? []) noteAddress(source.url);
+    for (const cited of event.sources ?? []) noteAddress(cited.url);
+  };
+  for (const event of options.history ?? options.events) {
+    // A copy a compaction kept is of something read already, where it happened.
+    if ("copied" in event && event.copied) continue;
+    if (event.type === "outside_content_read" && !readsOpenWeb.has(event.tool)) readElsewhere = true;
+    if (isPersonsOwn(event)) notePersonWords(event.content, event.at);
+    if (event.type === "approval" && event.answer === "no") {
+      const original = originalCallId(event.toolCallId);
+      const askedAgain = original === event.toolCallId ? undefined : firstCalls.get(original);
+      // Keep the ordinary step too if a model call happened to have the same id as the repeated card.
+      const refused = latestCalls.get(event.toolCallId)?.step ?? [];
+      noteNo(reasonIn(event.reason), askedAgain ? [...refused, askedAgain] : refused);
+    }
+    if (event.type === "assistant_turn") noteStep(event, false);
+    if (event.type === "tool_result") noteResult(byName.get(event.toolName)?.safety, latestCalls.get(event.toolCallId)?.input, event, true);
+    if (event.type === "asked_again") {
+      const call = firstCalls.get(event.toolCallId);
+      noteResult(call && byName.get(call.name)?.safety, call?.input, event, true);
+    }
   }
+  step = [];
+  stepNoLinks.clear();
+  stepNoEmails.clear();
   const callsThisTurn = new Map<string, number>();
 
   const tools = options.tools.map(
@@ -227,13 +333,14 @@ export function guardTurn(options: {
           // One email read is named by who sent it and its subject, so the card says which to doubt (step 5's review, E12).
           const one = tool.safety.mailContent && outcome?.mail?.messages.length === 1 ? outcome.mail.messages[0]! : null;
           cameAfter = one ? `an email from ${one.sender} (“${shortened(one.subject, 80)}”)` : describeSource(tool.safety, input);
+          if (!readsOpenWeb.has(tool.spec.name)) readElsewhere = true;
           await options.record({ type: "outside_content_read", at: now().toISOString(), tool: tool.spec.name, source: cameAfter });
         };
         try {
           const outcome = await tool.run(input, signal, call);
           await note(outcome);
-          if (tool.safety.providesAddresses) noteText(outcome.output);
-          noteResult(tool.safety, input, outcome, false);
+          // In a logged turn, results are noted in request order as they're recorded so live provenance matches replay.
+          if (call === undefined || !deferredCalls.has(call.id)) noteResult(tool.safety, input, outcome, false);
           return outcome;
         } catch (error) {
           await note();
@@ -242,6 +349,16 @@ export function guardTurn(options: {
       },
     }),
   );
+
+  /** Records a turn's log event, and updates provenance in the exact order replay reads it. */
+  const record = async (event: LogEvent) => {
+    await options.record(event);
+    if (event.type === "assistant_turn") noteStep(event, true);
+    if (event.type === "tool_result") {
+      deferredCalls.delete(event.toolCallId);
+      noteResult(byName.get(event.toolName)?.safety, latestCalls.get(event.toolCallId)?.input, event, false);
+    }
+  };
 
   const approve: TurnSettings["approve"] = async (call, _tool, signal) => {
     const safety = byName.get(call.name)?.safety;
@@ -321,7 +438,8 @@ export function guardTurn(options: {
     }
     // Their reason goes to the AI with the no, in their own words, so its next try is right (Hermes #157342).
     const because = answer === "no" ? reasonWithNo : null;
-    await judged("no", card.summary, card.cameAfter, because === null ? null : `you said no: “${because}”`);
+    noteNo(because, step.includes(call) ? step : [call]);
+    await judged("no", card.summary, card.cameAfter, because === null ? null : noWith(because));
     return declined(answer !== "no" ? "no clear answer was given" : because === null ? "the person said no" : `the person said no, because: “${because}”`);
   };
 
@@ -341,6 +459,8 @@ export function guardTurn(options: {
    * it (`approve` settles them alone); each call batched is recorded and answered on its own. Never "always".
    */
   const approveRound: NonNullable<TurnSettings["approveRound"]> = async (calls, signal) => {
+    // Keep the full step recorded on assistant_turn (including discarded duplicates and unknown tools) when present.
+    if (!calls.every((call) => step.includes(call))) step = calls;
     const decided = new Map<string, ApprovalDecision>();
     const byTool = new Map<string, ToolCall[]>();
     for (const call of calls) if (byName.get(call.name)?.safety.effect === "sends") byTool.set(call.name, [...(byTool.get(call.name) ?? []), call]);
@@ -392,6 +512,7 @@ export function guardTurn(options: {
       const answer = waited.kind === "answered" && !signal.aborted ? waited.answer : null;
       const because = answer === "no" ? reasonWithNo : null;
       const chosen = answer === "yes_once" ? new Set(asking.map(({ call }) => call.id)) : typeof answer === "object" && answer !== null && answer.kind === "chosen" ? new Set(answer.callIds) : new Set<string>();
+      if (answer !== null && asking.some(({ call }) => !chosen.has(call.id))) noteNo(because, step);
       for (const { call, card: item } of asking) {
         const record = (answerGiven: Extract<LogEvent, { type: "approval" }>["answer"], reason: string | null) =>
           options.record({ type: "approval", at: now().toISOString(), toolCallId: call.id, tool: call.name, summary: item.summary, cameAfter: item.cameAfter, answer: answerGiven, reason, ...(waited.kind === "late" ? { answerBy: card.answerBy, ...(waited.asleepUntil ? { asleepUntil: waited.asleepUntil } : {}) } : {}) });
@@ -404,7 +525,7 @@ export function guardTurn(options: {
           await record("yes_once", null);
           decided.set(call.id, { decision: "allowed" });
         } else {
-          await record("no", answer !== "no" ? "you left it out" : because === null ? null : `you said no: “${because}”`);
+          await record("no", answer !== "no" ? "you left it out" : because === null ? null : noWith(because));
           decided.set(call.id, declined(answer !== "no" ? "the person left this one out" : because === null ? "the person said no" : `the person said no, because: “${because}”`));
         }
       }
@@ -412,7 +533,7 @@ export function guardTurn(options: {
     return decided;
   };
 
-  return { tools, approve, approveRound, notePersonWords, noteSearched };
+  return { tools, approve, approveRound, record, notePersonWords, noteSearched, searchStoredOnly: () => readElsewhere };
 }
 
 function declined(reason: string): ApprovalDecision {
@@ -429,13 +550,9 @@ function hostOf(url: string): string {
 }
 
 /** A link's address without what comes after its path: the same link with data added still came from the email (S4). */
-function linkPath(normal: string): string | null {
-  try {
-    const url = new URL(normal);
-    return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
-  } catch {
-    return null;
-  }
+function linkPath(normal: string): string {
+  const url = new URL(normal);
+  return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
 }
 
 function shortened(text: string, most: number): string {

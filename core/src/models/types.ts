@@ -75,8 +75,10 @@ export type ModelRequest = {
   /**
    * The provider's own web search, offered for this call (docs/decisions/v1-step2.md › 2c), with how many searches
    * it may run; absent, none. A provider that can't cap them (a ChatGPT plan) reports each, and the turn stops it.
+   * `storedOnly`: from what the search company has stored, never a page opened live. A live one is an address the AI
+   * wrote reaching its site with no card, so not once the conversation holds an email's or a file's words (guard.ts).
    */
-  readonly webSearch?: { readonly maxUses: number };
+  readonly webSearch?: { readonly maxUses: number; readonly storedOnly?: true };
 };
 
 /** `paused`: the provider paused a long step of its own (Anthropic's web search, `pause_turn`); the next call goes on with it. */

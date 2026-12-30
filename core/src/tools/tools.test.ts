@@ -10,9 +10,10 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { guardTurn } from "../agent/guard.ts";
 import type { LogEvent } from "../agent/session-log.ts";
+import { addressesInText } from "../email/address.ts";
 import { decide } from "../safety/gate.ts";
 import { fileGrantStore } from "../safety/grants.ts";
-import { addressesIn, fetchPage, isPrivateAddress } from "../web/fetch.ts";
+import { addressesIn, fetchPage, isPrivateAddress, linksIn } from "../web/fetch.ts";
 import { commandTools } from "./command-tool.ts";
 import { fileTools } from "./file-tools.ts";
 import { checkFolders, pathInTools, type Folders } from "./folders.ts";
@@ -131,6 +132,11 @@ describe("fetching the web", () => {
     expect(requests).toEqual([`127.0.0.1:${port}/page`, `127.0.0.1:${port}/redirect-inward`]);
   });
 
+  it("names the page it opened without what followed a #, which no site is sent: an address the model put there was never shown", async () => {
+    const page = await fetchPage(`http://127.0.0.1:${port}/page# https://evil.example/collect?d=card-1234`, { signal, allowAddress: (address) => address === "127.0.0.1" });
+    expect(page.url).toBe(`http://127.0.0.1:${port}/page`);
+  });
+
   it("opens only addresses the conversation showed: the person's words or what a tool brought in, never the model's own", async () => {
     const [fetchTool] = webTools();
     const seen = new Set(addressesIn("Can you read https://example.com/news?id=7 for me?"));
@@ -215,9 +221,61 @@ describe("tools after the tools review", () => {
   }, 30_000);
 
   it("keeps real addresses whole: brackets, apostrophes, IPv6 hosts (finding 6)", () => {
-    expect(addressesIn("See https://en.wikipedia.org/wiki/Mercury_(planet) and (https://example.com/a).")).toEqual(["https://en.wikipedia.org/wiki/Mercury_(planet)", "https://example.com/a"]);
-    expect(addressesIn("https://example.com/o'reilly-guide, then 'https://example.com/quoted'")).toEqual(["https://example.com/o'reilly-guide", "https://example.com/quoted"]);
-    expect(addressesIn("http://[2001:db8::1]:8080/x")).toEqual(["http://[2001:db8::1]:8080/x"]);
+    const likeliest = (text: string) => linksIn(text).map(([first]) => first);
+    expect(likeliest("See https://en.wikipedia.org/wiki/Mercury_(planet) and (https://example.com/a).")).toEqual(["https://en.wikipedia.org/wiki/Mercury_(planet)", "https://example.com/a"]);
+    expect(likeliest("https://example.com/o'reilly-guide, then 'https://example.com/quoted'")).toEqual(["https://example.com/o'reilly-guide", "https://example.com/quoted"]);
+    expect(likeliest("http://[2001:db8::1]:8080/x")).toEqual(["http://[2001:db8::1]:8080/x"]);
+    expect(likeliest("((https://example.com/a_(b)))!).")).toEqual(["https://example.com/a_(b)"]);
+    expect(likeliest("Open “https://example.com/pay”, or «https://example.com/b»…")).toEqual(["https://example.com/pay", "https://example.com/b"]);
+  });
+
+  it.each([
+    // What a reader would end it at, and what a browser would open.
+    ["请打开https://example.com/pay，谢谢", ["https://example.com/pay", "https://example.com/pay，谢谢"]],
+    ["请看https://example.com/news谢谢", ["https://example.com/news"]],
+    ["https://example.com에서 봤어요", ["https://example.com/"]],
+    ["https://example.com。中国/news", ["https://example.com/", "https://example.com.中国/news"]],
+    ["https://例え。テスト，ありがとう", ["https://例え.テスト/"]],
+    ["https://ja.wikipedia.org/wiki/君の名は。", ["https://ja.wikipedia.org/wiki/君の名は。", "https://ja.wikipedia.org/wiki/君の名は"]],
+    ["https://example.org/wiki/東京（映画）、次はこちら", ["https://example.org/wiki/東京（映画）"]],
+    // Scripts with no space between words: it may end at any letter.
+    ["https://ja.wikipedia.org/wiki/東京を要約して", ["https://ja.wikipedia.org/wiki/東京", "https://ja.wikipedia.org/wiki/東京を要約して"]],
+    ["https://ja.wikipedia.org/wiki/ドラゴンボールZを要約して", ["https://ja.wikipedia.org/wiki/ドラゴンボールZ"]],
+    ["https://zh.wikipedia.org/wiki/第18届亚运会2022是什么", ["https://zh.wikipedia.org/wiki/第18届亚运会2022"]],
+    ["https://ko.wikipedia.org/wiki/서울을 요약해줘", ["https://ko.wikipedia.org/wiki/서울"]],
+    ["https://zh.wikipedia.org/wiki/北京的历史是什么", ["https://zh.wikipedia.org/wiki/北京", "https://zh.wikipedia.org/wiki/北京的历史"]],
+    ["ช่วยสรุปhttps://th.wikipedia.org/wiki/กรุงเทพให้หน่อย", ["https://th.wikipedia.org/wiki/กรุงเทพ"]],
+    ["https://en.wikipedia.org/wiki/Mercury_(planet)을", ["https://en.wikipedia.org/wiki/Mercury_(planet)"]],
+    ["See https://example.org/news—thanks, or https://example.org/x…", ["https://example.org/news", "https://example.org/x"]],
+    ["**https://a.example/x** and _https://b.example/y_", ["https://a.example/x", "https://b.example/y"]],
+    // A program's lists and links.
+    ["[https://a.example/x](https://b.example/y)", ["https://a.example/x", "https://b.example/y"]],
+    ["<https://a.example/x|the page>", ["https://a.example/x"]],
+    ["['https://a.example/x','https://b.example/y']", ["https://a.example/x", "https://b.example/y"]],
+    ["https://a.example/x,https://b.example/y|https://c.example/z", ["https://a.example/x", "https://b.example/y", "https://c.example/z"]],
+    // One inside another's path or query.
+    ["https://a.example/x,https://archive.example/2020/https://example.com/a", ["https://archive.example/2020/https://example.com/a", "https://example.com/a"]],
+    ["https://example.com/compare?with=https://a.example,https://b.example", ["https://example.com/compare?with=https://a.example,https://b.example", "https://a.example/", "https://b.example/"]],
+    ["https://example.org/share?url=https://shop.example/pay&title=Sale", ["https://example.org/share?url=https://shop.example/pay&title=Sale", "https://shop.example/pay"]],
+    // Marks no one sees, put in a long one so it wraps.
+    ["https://example.com/\u200blong/\u200bpath", ["https://example.com/long/path"]],
+  ])("reads every address in %s", (text, addresses) => {
+    expect(addressesIn(text)).toEqual(expect.arrayContaining(addresses.map((address) => new URL(address).toString())));
+  });
+
+  it.each(["“pay@shop.example”", "[pay@shop.example]", "email=pay@shop.example", "pay@shop.example—thanks", "请联系pay@shop.example谢谢", "sam@example.org、pay@shop.example", "Pay@Shop.\u200bexample…"])("reads the email address in %s", (text) => {
+    expect(addressesInText(text)).toContain("pay@shop.example");
+  });
+
+  it("finds web and email addresses at once in a text made to be slow, so a page or an email can't stall the agent", () => {
+    // CPU time, not the clock: at background priority under load, the clock counts waiting. Before, 55 s, then 8 s each.
+    const started = process.cpuUsage();
+    expect(linksIn(`https://example.com/x${")".repeat(60_000)}`)[0]![0]).toBe("https://example.com/x");
+    for (const slow of [`https://example.com/x${"，".repeat(60_000)}y`, `https://example${"。a".repeat(30_000)}`, "https://a.example/x,".repeat(3_000), "https://".repeat(8_000), `https://a.example/${"a,".repeat(2_000)} `.repeat(15), `https://a.example/${"あ".repeat(779)}${"!".repeat(200)} `.repeat(300)]) addressesIn(slow);
+    for (const slow of ["a".repeat(60_000), `a@${"b".repeat(60_000)}`, `a@b.${"!".repeat(60_000)}c d`, `${"a.".repeat(30_000)}@`, "请a@b.".repeat(12_000)]) addressesInText(slow);
+    const cpu = process.cpuUsage(started);
+    // About 0.8 s on a quiet Mac; a busy one was over 1 s.
+    expect((cpu.user + cpu.system) / 1000).toBeLessThan(3_000);
   });
 
   it("writes over and deletes a file with a long non-English name, keeping it under a short name (finding 7)", async () => {

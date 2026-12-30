@@ -5,7 +5,7 @@
 
 import { couldNotWords, pastWords } from "../safety/gate.ts";
 import type { SafeTool } from "./guard.ts";
-import type { LogEvent } from "./session-log.ts";
+import { originalCallId, type LogEvent } from "./session-log.ts";
 import { clockTime } from "../schedules/zoned.ts";
 import { searchesPerRequest } from "./turn.ts";
 
@@ -49,7 +49,7 @@ export function actionOutcomes(events: readonly LogEvent[], tools: readonly Safe
   for (const event of events) {
     // A card asked again (`<call>~<n>`) answers for its call, the latest answer winning, and what came of it is the
     // call's result (step 3's review, core 4).
-    if (event.type === "approval") approvals.set(event.toolCallId.replace(/~\d+$/, ""), event);
+    if (event.type === "approval") approvals.set(originalCallId(event.toolCallId), event);
     if (event.type === "tool_result" && !event.copied) results.set(event.toolCallId, event);
     if (event.type === "asked_again") results.set(event.toolCallId, { type: "tool_result", at: event.at, toolCallId: event.toolCallId, toolName: "", output: event.output, outcome: event.outcome, ...(event.ended ? { ended: event.ended } : {}) });
   }

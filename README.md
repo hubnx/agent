@@ -44,7 +44,7 @@ What's missing for you, or where did it trip you up? [Open an issue](https://git
 
 ## For developers
 
-- **Small enough to read**: about 22,700 lines of TypeScript without tests (the core 16,200, the app 6,200, the command
+- **Small enough to read**: about 26,500 lines of TypeScript without tests (the core 19,000, the app 7,200, the command
   300), where [OpenClaw](https://github.com/openclaw/openclaw) measured 6.3 million lines of code on 2026-11-12
   ([docs/port/README.md](docs/port/README.md)).
 - **The asking rule is checked in code, outside the AI**: every call that sends, installs, sets up a schedule or saves

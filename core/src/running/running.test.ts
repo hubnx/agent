@@ -20,7 +20,7 @@ import { parseTiming, type Timing } from "../schedules/timing.ts";
 import { standInBotApi } from "../channels/telegram/stand-in.ts";
 import { telegramChannelMaker, telegramState } from "../channels/telegram/index.ts";
 import { defaultSettings, readSettings, type Settings } from "./settings.ts";
-import { startSurehand } from "./start.ts";
+import { startSurehand, type ScheduleSaid } from "./start.ts";
 import type { Status } from "./status.ts";
 
 const token = "123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabc";
@@ -60,6 +60,7 @@ async function started(provider: ModelProvider, options: { readonly botToken?: s
   await telegramState(dataFolder).setOwner({ userId: person, chatId: person, pairedAt: new Date().toISOString(), botName: "test_surehand_bot" });
   const problems: string[] = [];
   const statuses: Status[] = [];
+  const said: ScheduleSaid[] = [];
   const events: WindowEvent[] = [];
   let window: AppChannel | null = null;
   const onProblem = (text: string) => problems.push(text);
@@ -72,6 +73,7 @@ async function started(provider: ModelProvider, options: { readonly botToken?: s
     channels: makers,
     onProblem,
     onStatus: (status) => statuses.push(status),
+    onScheduleSaid: (words) => said.push(words),
     provider,
     ...(options.now ? { now: options.now } : {}),
     ...(options.answerTimeoutMs ? { answerTimeoutMs: options.answerTimeoutMs } : {}),
@@ -79,7 +81,7 @@ async function started(provider: ModelProvider, options: { readonly botToken?: s
     ...(options.weather ? { weather: options.weather } : {}),
   });
   stop = () => surehand.stop();
-  return { surehand, dataFolder, problems, statuses, events, window: window as AppChannel | null };
+  return { surehand, dataFolder, problems, statuses, said, events, window: window as AppChannel | null };
 }
 
 const sessionLog = (dataFolder: string, conversation = 1) => readFile(join(dataFolder, "sessions", `main-${conversation}.jsonl`), "utf8");
@@ -432,7 +434,7 @@ describe.runIf(process.platform === "darwin")("hubnx Agent, running", () => {
 
   it("sends a schedule's message to Telegram silently at night, but a reply to the person still buzzes", async () => {
     const night = () => new Date("2026-11-14T03:00:00Z");
-    await started(scripted([waterEveryHour, reply("Set up."), call("c2", "run_schedule", { schedule: "Water" }), reply("Running it now.")]), { now: night });
+    const { said } = await started(scripted([waterEveryHour, reply("Set up."), call("c2", "run_schedule", { schedule: "Water" }), reply("Running it now.")]), { now: night });
     telegram.message(person, "Remind me to water the plants every hour");
     await until(() => cardShown() !== undefined);
     const card = cardShown()!;
@@ -443,6 +445,20 @@ describe.runIf(process.platform === "darwin")("hubnx Agent, running", () => {
     expect(telegram.sent.find((message) => message.text === "Water the plants")?.silent).toBe(true);
     expect(telegram.sent.find((message) => message.text.includes("Set up."))?.silent).toBe(false);
     expect(card.silent).toBe(false);
+    // The app's notice for it, on this computer: without a sound too, and only for the schedule's words.
+    expect(said).toEqual([{ schedule: "Water", text: "Water the plants", silent: true }]);
+  }, 60_000);
+
+  it("gives a reminder its sound at the hour the person chose for it, though it's night (0.3.1)", async () => {
+    // Quiet hours go by the given clock, 3 in the morning; the reminder was set for the very minute it is now.
+    const night = () => new Date("2026-11-14T03:00:00Z");
+    const definition: ScheduleDefinition = { id: "pills", name: "Pills", timing: parseTiming({ kind: "daily", times: [new Date().toISOString().slice(11, 16)] }) as Timing, zone: "UTC", check: { kind: "always" }, action: { kind: "tell", text: "Take your pills" }, monthlyLimitUsd: 1, setUpAt: new Date(Date.now() - 3_600_000).toISOString() };
+    await mkdir(join(root, "data"), { recursive: true });
+    await scheduleStore(join(root, "data")).change(definition.id, () => ({ add: [{ type: "defined", at: definition.setUpAt, definition }], result: null }));
+    const { said } = await started(scripted([]), { now: night });
+    await until(() => sentText("Take your pills"));
+    expect(telegram.sent.find((message) => message.text === "Take your pills")?.silent).toBe(false);
+    expect(said).toEqual([{ schedule: "Pills", text: "Take your pills", silent: false }]);
   }, 60_000);
 
   // Step 1's fresh review (2026-11-14; v1-app.md › Step 1's review): each test names the finding it guards.

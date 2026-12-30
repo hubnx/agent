@@ -10,7 +10,7 @@ import { importTools, openSession, scheduledModelRuns, scheduleTools, type Asked
 import type { Channel, ChannelMaker } from "../channels/channel.ts";
 import { noteLocalSpeed, ollamaPlace, providerFor, seesPictures, withLocalSpeed, type ModelError, type ModelProvider, type RouteCredential } from "../models/index.ts";
 import { cappedProvider, fileGrantStore, fileSpendLedger, grantsPath, taskAllowance, taskAllowanceUsd, tryFileLock, type SpendingLimit } from "../safety/index.ts";
-import { calendarDate, calendarDay, scheduleManager, scheduleStore, spendingMonth, spendingMonthStart, startSchedules, type ModelRun, type ModelRunResult } from "../schedules/index.ts";
+import { calendarDate, calendarDay, scheduleManager, scheduleStore, spendingMonth, spendingMonthStart, startSchedules, type ModelRun, type ModelRunResult, type SaidBy } from "../schedules/index.ts";
 import { calendarTools } from "../calendar/index.ts";
 import { emailTools, type StandInServers } from "../email/index.ts";
 import { letForgottenGo } from "../memory/index.ts";
@@ -28,6 +28,9 @@ import { scheduleModelOf, writeSettings, type Settings } from "./settings.ts";
 
 /** The settings that change while hubnx Agent runs; the AI changes by a restart and a fresh start (v1-step2.md › How). */
 export type LiveSettings = Partial<Pick<Settings, "monthlyCapUsd" | "quietHours">>;
+
+/** What a schedule says to the person, a reminder, a brief, a watch's find or its own trouble, for the system's notice. */
+export type ScheduleSaid = { readonly schedule: string; readonly text: string; readonly silent: boolean };
 import { statusTracker, type Status } from "./status.ts";
 import { askEverywhere } from "./ask-everywhere.ts";
 import { applyAssistant, checkedAssistant, defaultAssistantName, toneState, type Assistant, type AssistantChange } from "./assistant.ts";
@@ -43,6 +46,8 @@ export type SurehandOptions = {
   readonly onProblem: (text: string) => void;
   /** What hubnx Agent is doing, whenever it changes: the app's menu-bar line. */
   readonly onStatus?: (status: Status) => void;
+  /** A schedule's words, as they go to every channel: the app shows a system notice for each. `silent`: without a sound. */
+  readonly onScheduleSaid?: (said: ScheduleSaid) => void;
   /** For tests: the model (a scripted one), the clock (quiet hours) and how long a card waits (15 minutes). */
   readonly provider?: ModelProvider;
   readonly now?: () => Date;
@@ -149,12 +154,17 @@ async function wire(options: SurehandOptions, folders: Folders, sandbox: Sandbox
   let channels: readonly Channel[] = [];
   const quiet = () => ({ silent: isQuietHour(now(), settings.timeZone, settings.quietHours) });
 
-  /** A schedule's message or a warning, on every channel; silent at night. Fails only if no channel took it. */
-  async function tellEveryone(text: string): Promise<void> {
+  /**
+   * A schedule's message or a warning, on every channel; silent at night, unless it's what the person set for this very
+   * hour. Fails only if no channel took it.
+   */
+  async function tellEveryone(text: string, by?: SaidBy): Promise<void> {
     await channelsReady.promise;
+    const delivery = by?.atChosenHour ? { silent: false } : quiet();
+    if (by) options.onScheduleSaid?.({ schedule: by.schedule, text, ...delivery });
     // The channels running now: one that couldn't start joins once it does.
     const ready = channels;
-    const sent = await Promise.allSettled(ready.map((channel) => channel.tell(text, { delivery: quiet() })));
+    const sent = await Promise.allSettled(ready.map((channel) => channel.tell(text, { delivery })));
     sent.forEach((result, index) => {
       if (result.status === "rejected") options.onProblem(`A message couldn't reach ${ready[index]!.name}: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`);
     });

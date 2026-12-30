@@ -62,7 +62,9 @@ export function openAICompatibleProvider(settings: OpenAICompatibleSettings): Mo
 
 export function requestBody(settings: OpenAICompatibleSettings, request: ModelRequest): Record<string, unknown> {
   const searching = Boolean(request.webSearch && settings.webSearch);
-  const tools = [...request.tools.map(toWireTool), ...(searching ? [{ type: "openrouter:web_search" }] : [])];
+  // Exa's search takes only words; the model's own, which OpenRouter picks by itself, can open an address it writes.
+  const search = { type: "openrouter:web_search", ...(request.webSearch?.storedOnly ? { parameters: { engine: "exa" } } : {}) };
+  const tools = [...request.tools.map(toWireTool), ...(searching ? [search] : [])];
   return {
     model: request.model,
     messages: [{ role: "system", content: request.system }, ...request.messages.filter((message) => !isEmptyAssistantTurn(message)).map(toWireMessage)],

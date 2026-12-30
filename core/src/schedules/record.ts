@@ -66,6 +66,8 @@ export type ScheduleEvent =
   /** The record so far, when an earlier record was moved to `archive/`. */
   | { readonly type: "snapshot"; readonly at: string; readonly state: RecordState };
 
+export type OpenRun = { readonly runId: string; readonly slot: string; readonly finding?: string | null; readonly of?: ScheduleDefinition };
+
 /** What the record alone says. */
 export type RecordState = {
   readonly definition: ScheduleDefinition;
@@ -74,7 +76,11 @@ export type RecordState = {
   readonly pausedMonth: string | null;
   /** The latest time handled in the record: run, failed, counted as missed, or resumed from. */
   readonly lastSlot: string | null;
-  readonly openRun: { readonly runId: string; readonly slot: string } | null;
+  /**
+   * A run under way, with what its check found and the schedule as it was then: a change since isn't this run's. A
+   * record moved to the archive before 0.3.1 lacks both; the status then has the finding.
+   */
+  readonly openRun: OpenRun | null;
   readonly lastClaimRunId: string | null;
   readonly failuresInRow: number;
   readonly lastCause: string | null;
@@ -176,7 +182,8 @@ export function scheduleStore(dataFolder: string) {
     // since doesn't make it handled: the second review).
     const pending = sameCheck && saved.pending && saved.pending.runId !== record.lastClaimRunId ? saved.pending : null;
     const slots = [record.lastSlot, saved.lastQuietSlot, sameCheck ? saved.checkSlot : null].filter((slot): slot is string => typeof slot === "string");
-    return { ...record, lastSlot: slots.sort().at(-1) ?? null, checkState: sameCheck ? saved.check : null, pending };
+    const openRun = record.openRun && record.openRun.finding === undefined && saved.pending?.runId === record.openRun.runId ? { ...record.openRun, finding: saved.pending.finding } : record.openRun;
+    return { ...record, openRun, lastSlot: slots.sort().at(-1) ?? null, checkState: sameCheck ? saved.check : null, pending };
   }
 
   async function append(id: string, added: readonly ScheduleEvent[]): Promise<void> {
@@ -404,7 +411,7 @@ export function fold(events: readonly ScheduleEvent[]): RecordState | null {
 function foldOne(state: RecordState | null, event: ScheduleEvent | null): RecordState | null {
   if (event === null) return state;
   const later = (a: string | null, b: string) => (a === null || b > a ? b : a);
-  if (event.type === "snapshot") return event.state;
+  if (event.type === "snapshot") return event.state.openRun ? { ...event.state, openRun: { of: event.state.definition, ...event.state.openRun } } : event.state;
   if (event.type === "defined") {
     // A change keeps the schedule's history: its last time, a run under way, and a pause the person chose
     // (a change isn't a resume). A pause for failures or the limit ends: the change is the fix.
@@ -434,7 +441,7 @@ function foldOne(state: RecordState | null, event: ScheduleEvent | null): Record
     case "first_look":
       return { ...state, lastSlot: later(state.lastSlot, event.slot) };
     case "run_claimed":
-      return { ...state, lastSlot: later(state.lastSlot, event.slot), openRun: { runId: event.runId, slot: event.slot }, lastClaimRunId: event.runId };
+      return { ...state, lastSlot: later(state.lastSlot, event.slot), openRun: { runId: event.runId, slot: event.slot, finding: event.finding, of: state.definition }, lastClaimRunId: event.runId };
     case "run_ended": {
       // An interruption (hubnx Agent closed mid-run) or the person's Stop isn't the schedule failing: it neither counts
       // toward the pause after five failures nor ends a run of them (the second review; 0.1.1 for Stop).

@@ -44,8 +44,10 @@ trying again".
   menu (and /new on Telegram), and the thread shows a divider: "Fresh start · 9:14 AM · hubnx Agent still remembers
   you".
 - Notifications are offered under the first card that waits, never on first open and never over the thread: "Want a
-  nudge when this window is closed? · Turn on notifications · Not now"; asked again only after the window is closed
-  with a card waiting.
+  notice on this computer when a reminder is due or hubnx Agent needs your yes? · Turn on notifications · Not now";
+  asked again after the window is closed with a card waiting, and under a card that sets up a schedule, once each time
+  the window opens. A yes to a schedule's card turns them on where the person hasn't chosen, and the offer says so (0.3.1;
+  v1-app.md › 6).
 - While hubnx Agent isn't running, the message box is disabled and its Send hidden.
 
 **The menu bar** (extends v1-app.md › 6)

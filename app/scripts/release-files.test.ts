@@ -1,11 +1,17 @@
 // What a release carries and its staged rollout (docs/decisions/v1-step8.md › 2).
 import { describe, expect, it } from "vitest";
-import { releaseCommand, releaseFile, withStaging } from "./release-files.ts";
+import { releaseCommand, releaseFile, withoutMap, withStaging } from "./release-files.ts";
 
 describe("a release", () => {
-  it("carries the downloads, the updater's files, each signature and the feeds, never electron-builder's own files", () => {
-    for (const name of ["hubnx-agent-0.1.0-mac-arm64.dmg", "hubnx-agent-0.1.0-mac-arm64.zip", "hubnx-agent-0.1.0-mac-arm64.zip.blockmap", "hubnx-agent-0.1.0-mac-arm64.zip.sig", "hubnx-agent-0.1.0-win-x64.exe", "hubnx-agent-0.1.0-linux-x64.deb", "hubnx-agent-0.1.0-linux-x64.AppImage", "latest.yml", "latest-mac.yml", "latest-linux.yml"]) expect(releaseFile(name), name).toBe(true);
-    for (const name of ["builder-debug.yml", "builder-effective-config.yaml", "mac-arm64", "win-unpacked"]) expect(releaseFile(name), name).toBe(false);
+  it("carries the downloads, the updater's files, each signature and the feeds, never electron-builder's own files or its maps", () => {
+    for (const name of ["hubnx-agent-0.1.0-mac-arm64.dmg", "hubnx-agent-0.1.0-mac-arm64.zip", "hubnx-agent-0.1.0-mac-arm64.zip.sig", "hubnx-agent-0.1.0-win-x64.exe", "hubnx-agent-0.1.0-linux-x64.deb", "hubnx-agent-0.1.0-linux-x64.AppImage", "latest.yml", "latest-mac.yml", "latest-linux.yml"]) expect(releaseFile(name), name).toBe(true);
+    for (const name of ["builder-debug.yml", "builder-effective-config.yaml", "mac-arm64", "win-unpacked", "hubnx-agent-0.1.0-mac-arm64.zip.blockmap", "hubnx-agent-0.1.0-win-x64.exe.blockmap"]) expect(releaseFile(name), name).toBe(false);
+  });
+
+  it("doesn't say in a feed how long the map inside the AppImage is", () => {
+    const [before, map, after] = ["version: 0.3.1\nfiles:\n  - url: hubnx-agent-0.3.1-linux-x64.AppImage\n    size: 3\n", "    blockMapSize: 2\n", "  - url: hubnx-agent-0.3.1-linux-x64.deb\n    size: 4\npath: hubnx-agent-0.3.1-linux-x64.AppImage\n"];
+    expect(withoutMap(before + map + after)).toBe(before + after);
+    expect(withoutMap(before + after)).toBe(before + after);
   });
 
   it("offers a version to a share of copies, raised over days, and to all at 100", () => {

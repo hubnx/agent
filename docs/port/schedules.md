@@ -92,7 +92,9 @@ overall cap still holds, but reaching it, or a spending record that can't be che
 - Before a run starts, its time slot is written to the schedule's record under the lock: one run per schedule at
   a time, a slot never run twice, by any process on the computer. A one-time schedule's slot is used before
   it runs. A run cut off by a crash is never run again (its action may have partly happened); the person is
-  told it was interrupted.
+  told it was interrupted. A reminder's words and what a watch found are told again instead, with when they were due:
+  better twice than never (0.3.1). They're the schedule's words as it was when it ran, and they're told before the run
+  is closed in the record, so a second stop between the two loses nothing.
 - **After sleep or the computer off**, a time-bound schedule (a reminder, a briefing) runs **once**, for its
   latest missed time, if that time is within its catch-up window: half its period, between 2 minutes and 2
   hours. Older missed times become one line, saying why: "while hubnx Agent wasn't running" or "while earlier runs

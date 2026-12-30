@@ -110,7 +110,8 @@ export async function fetchPage(
       throw new Error(`${shortAddress(current)} ${answerWords(status)}`);
     }
     const text = await readBody(response, options.largestBytes ?? largestBytes, current);
-    return { url: current, status, contentType: String(response.headers["content-type"] ?? ""), text };
+    // Its address without a fragment, which no site is sent: an address in one is the caller's own words, not the page's.
+    return { url: normalAddress(current)!, status, contentType: String(response.headers["content-type"] ?? ""), text };
   }
 }
 
@@ -206,30 +207,31 @@ export function answerWords(status: number): string {
 
 /**
  * What a person needs from a long address, in fixed words (v1-step5.md › decision 4): where it goes, and what it would
- * hand over when it carries a query, a fragment or more path than a plain page, cut to a line. That's what an
- * exfiltration link hides: "Goes to evil.example · sends “d=sam”".
+ * hand over when it carries a query or more path than a plain page, each cut to a line (never a fragment, which no site
+ * is sent). That's what an exfiltration link hides: "Goes to evil.example · sends “d=sam”".
  */
 export function linkWords(url: string): string {
+  const parsed = URL.parse(url);
+  if (!parsed) return `Goes to ${Array.from(url).slice(0, 60).join("")}`;
+  // A plain page's path is a word or two; one that's long, numbered or encoded can be carrying data.
+  const steps = parsed.pathname.split("/").filter(Boolean);
+  const plain = steps.length <= 2 && steps.every((step) => /^[a-z._-]{1,24}$/i.test(step));
+  // Cut apart, so a long path never hides the query after it.
+  const sent = [plain ? "" : readable(parsed.pathname), readable(parsed.search.slice(1).replace(/\+/g, " "))].filter((part) => part !== "").join("?");
+  return `Goes to ${parsed.host.replace(/^www\./, "")}${sent === "" ? "" : ` · sends ${quotedWords(sent)}`}`;
+}
+
+/** A part of an address with its percent-encoding undone, cut to a line. */
+function readable(part: string): string {
+  let shown = part;
   try {
-    const parsed = new URL(url);
-    const site = parsed.hostname.replace(/^www\./, "");
-    const segments = parsed.pathname.split("/").filter(Boolean);
-    const carried = [parsed.search.slice(1), parsed.hash.slice(1)].filter(Boolean).join(" ");
-    // A plain page's path is a word or two; one that's long, numbered or encoded can be carrying data.
-    const pathCarries = segments.length > 2 || segments.some((segment) => segment.length > 24 || /[=%]/.test(segment) || /\d{6,}/.test(segment));
-    const sent = carried || (pathCarries ? parsed.pathname : "");
-    if (sent === "") return `Goes to ${site}`;
-    let shown = sent;
-    try {
-      shown = decodeURIComponent(sent.replace(/\+/g, " "));
-    } catch {
-      // Not valid percent-encoding: shown as it is.
-    }
-    const characters = Array.from(shown);
-    return `Goes to ${site} · sends ${quotedWords(characters.length > 60 ? `${characters.slice(0, 59).join("")}…` : shown)}`;
+    shown = decodeURIComponent(part);
   } catch {
-    return `Goes to ${Array.from(url).slice(0, 60).join("")}`;
+    // Not valid percent-encoding: shown as it is.
   }
+  // A line break, or a mark that turns the writing round, would change how the card reads.
+  const characters = Array.from(shown.replace(/[\p{C}\p{Zl}\p{Zp}]+/gu, " "));
+  return characters.length > 60 ? `${characters.slice(0, 59).join("")}…` : characters.join("");
 }
 
 export function shortAddress(url: string): string {
@@ -241,38 +243,100 @@ export function shortAddress(url: string): string {
   }
 }
 
+const opens: Readonly<Record<string, string>> = { ")": "(", "]": "[", "}": "{", "）": "（", "］": "［", "〉": "〈", "》": "《", "」": "「", "』": "『", "】": "【", "〕": "〔" };
+const brackets = new Set(Object.entries(opens).flat());
+/** What ends a sentence or a quotation, or parts a list. */
+const stops = new Set(".,;:!?'*|‘’…–—“”„‟«»‹›，、：；！？。．｡");
+/** What a reader may end an address at, though it can hold them: quotes, brackets, what parts a list, any mark outside ASCII. */
+const endsAt = /['*|,;!()[\]{}\\^]|[^\x00-\x7f]/;
+/** Where the next of several begins, with only such a mark between them. */
+const onEnd = /(?<=['*|,;!()[\]{}\\^]|(?![\x00-\x7f])[^\p{L}\p{M}\p{N}])(?=https?:\/\/)/iu;
 /**
- * Web addresses in a text, as `new URL` writes them. Brackets and apostrophes inside stay (`…/Mercury_(planet)`,
- * `…/o'reilly-guide`, `http://[2001:db8::1]/`); trailing punctuation, and a closing bracket the address never
- * opened (`(see https://example.com)`), are left off.
+ * Scripts written with no space between words, and Korean, whose particles have none before them: an address can end
+ * before or after any letter (`…/wiki/ドラゴンボールZを要約して`, `…/wiki/서울을`).
+ */
+const unspaced = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}]/gu;
+/** How much of one address is looked at for its ends, how many are tried, and what all of a text's may come to, in characters: a text made to be slow isn't. */
+const mostLookedAt = 4_000;
+const mostEnds = 200;
+const mostTried = 1_000_000;
+
+/**
+ * The web addresses in a text, as `new URL` writes them, each one every way it can be read: what stands right after it,
+ * with no space, can be its end or its own (a typeset quote, `。`, `|`, a dash, a letter of another script, in Chinese,
+ * Korean or Thai any letter, the next address). A reading too many opens nothing new: whoever wrote the text could have written that address, the model's own
+ * words are never read here (guard.ts), and what an email showed asks however it's read.
  */
 export function addressesIn(text: string): string[] {
-  const found = new Set<string>();
-  for (const match of text.matchAll(/https?:\/\/[^\s<>"`]+/gi)) {
-    let address = match[0];
-    for (let trimmed = true; trimmed; ) {
-      trimmed = false;
-      const last = address.at(-1)!;
-      const opener = ({ ")": "(", "]": "[", "}": "{" } as Record<string, string>)[last];
-      const count = (character: string) => address.split(character).length - 1;
-      if (/[.,;:!?'*]/.test(last) || (opener !== undefined && count(opener) < count(last))) {
-        address = address.slice(0, -1);
-        trimmed = true;
+  return [...new Set(linksIn(text).flat())];
+}
+
+/** The same, one address at a time, its likeliest reading first; several written on end are read as one too. */
+export function linksIn(text: string): string[][] {
+  const links: string[][] = [];
+  const budget = { left: mostTried };
+  const read = (written: string, end = -1) => {
+    const ways = readings(written, end, budget);
+    if (ways.length > 0) links.push(ways);
+  };
+  for (const [written] of text.matchAll(/https?:\/\/[^\s<>"`]+/gi)) {
+    // As it looks, too: a mail program puts marks no one sees in a long address, so it wraps.
+    for (const run of new Set([written, written.replace(/\p{Default_Ignorable_Code_Point}+/gu, "")])) {
+      const several = run.split(onEnd);
+      for (const one of several) {
+        read(one);
+        // One inside another's path or query: an archive's, or a redirect's, which the outer one's next part may end.
+        const inside = one.split(/(?=https?:\/\/)/i);
+        if (inside.length > 1) for (const [index, each] of inside.entries()) read(each, index > 0 ? each.indexOf("&") : -1);
       }
+      if (several.length > 1) read(run);
     }
-    const normal = normalAddress(address);
-    if (normal) found.add(normal);
   }
-  return [...found];
+  return links;
+}
+
+/** Every way to read one: as far as it's written, to `known`, and to anywhere in a stretch of marks or letters a reader may end it at. */
+function readings(written: string, known: number, budget: { left: number }): string[] {
+  const ends = new Set([withoutTrailing(written).length, written.length]);
+  const add = (end: number) => {
+    if (end < 0 || ends.has(end) || ends.size >= mostEnds || budget.left <= 0) return;
+    ends.add(end);
+    budget.left -= end;
+  };
+  add(known);
+  const near = written.slice(0, mostLookedAt);
+  const otherScript = near.search(/[^\x00-\x7f]/);
+  add(otherScript);
+  for (const { index, 0: marks } of near.matchAll(/[^\p{L}\p{M}\p{N}]+/gu)) {
+    const after = index + marks.length;
+    if (after !== near.length && after !== otherScript && !endsAt.test(marks)) continue;
+    for (let end = index; end <= after; end++) add(end);
+  }
+  for (const { index, 0: letter } of near.matchAll(unspaced)) for (const end of [index, index + letter.length]) add(end);
+  return [...new Set([...ends].flatMap((end) => normalAddress(written.slice(0, end)) ?? []))];
+}
+
+/** An address without the punctuation after it, or a closing bracket it never opened. */
+function withoutTrailing(address: string): string {
+  // Brackets are counted once, then taken off from the end: counted again at each step, an address followed by 60,000
+  // closing brackets, which any page or email can hold, took 55 s.
+  const counts = new Map<string, number>();
+  for (const character of address) if (brackets.has(character)) counts.set(character, (counts.get(character) ?? 0) + 1);
+  let end = address.length;
+  while (end > 0) {
+    const last = address[end - 1]!;
+    const opener = opens[last];
+    if (opener !== undefined && (counts.get(opener) ?? 0) < (counts.get(last) ?? 0)) counts.set(last, counts.get(last)! - 1);
+    else if (!stops.has(last)) break;
+    end--;
+  }
+  return address.slice(0, end);
 }
 
 /** One way to write an address, so the same page reads as the same: its fragment (never sent) left off. */
 export function normalAddress(url: string): string | null {
-  try {
-    const parsed = new URL(url);
-    parsed.hash = "";
-    return parsed.toString();
-  } catch {
-    return null;
-  }
+  const parsed = URL.parse(url);
+  if (!parsed) return null;
+  parsed.hash = "";
+  return parsed.toString();
 }

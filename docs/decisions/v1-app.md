@@ -66,6 +66,11 @@ about.
      a reply in a turn the person started buzzes, since they're awake and waiting. Why: a check can fire at any
      hour, and a 3 a.m. buzz is how people turn the phone side off for good. The hours become a setting in
      step 2's screens.
+   - **Except at an hour the person chose** (decided 2026-12-29, 0.3.1): a reminder, brief or check set for 6:30 makes
+     its sound at 6:30, quiet hours or not, on this computer, Telegram and Discord. Silent there still: one that comes
+     every so many minutes, one more than two minutes late, a brief whose answer took over 15, one run by hand, and a
+     schedule's own trouble. Why: "wake me at 6:30" is the person's own word on that hour, and a pill reminder nobody
+     hears is one missed.
    - Imports are offered (OpenClaw, Hermes, ChatGPT, an assistant's memory), the preview as a checklist screen.
    - It runs in the background (a menu-bar or tray icon, starting at login once the person turns it on), each
      system's permission prompt explained before it appears.
@@ -76,6 +81,12 @@ about.
      - The icon changes while a yes waits; with the window closed, a system notification says so once per card,
        its permission explained before macOS asks.
      - Why: the product is "asks first", and a yes nobody sees stalls the agent silently.
+   - **A notice for each reminder, brief and watch** (decided 2026-12-29, 0.3.1; `electron/notifications.ts`), whether
+     the window is open or closed: the schedule's name, then its words, cut to a banner's length; pressing it opens the
+     conversation. The yes to a schedule's card turns notices on, so macOS asks its question then, never first at the
+     reminder's own time; after "Not now" they stay off until the person turns them on. One the system refuses is
+     tried again after 20 seconds, 1 and 3 minutes, since macOS refuses the first while its question is still open. On
+     Windows the app says its own id, the one on its Start-menu entry, or the first notice can be lost.
 7. **A public launch.**
    - **The code**: the repo goes public at launch under **AGPL-3.0** (decided 2026-11-14, as Songbrew), with a
      contributor agreement for outside code; the name's trademark is not filed, as far as is known (2026-11-19).

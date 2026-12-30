@@ -2,9 +2,18 @@
 // downloads and the updater's files, each update file's signature, and the feeds that tell installed copies of it;
 // and the staged rollout's share written into a feed (docs/decisions/v1-step8.md › 2).
 
-/** The files a package folder holds that go into the release: never electron-builder's own working files. */
+/**
+ * The files a package folder holds that go into the release: never electron-builder's own working files, nor its maps of
+ * a file's blocks. Copies up to 0.3.0 ask for a version's map to download only the blocks that changed, which can spoil a
+ * file when it fails halfway (electron/updates.ts). Without a map they download the version whole, before opening a file.
+ */
 export function releaseFile(name: string): boolean {
-  return /\.(dmg|zip|exe|deb|AppImage|blockmap|sig)$/.test(name) || /^latest(-mac|-linux)?\.yml$/.test(name);
+  return /\.(dmg|zip|exe|deb|AppImage|sig)$/.test(name) || /^latest(-mac|-linux)?\.yml$/.test(name);
+}
+
+/** A feed without the size of the map an AppImage carries inside it, by which Linux's copies up to 0.3.0 do the same. */
+export function withoutMap(feed: string): string {
+  return feed.split("\n").filter((line) => !/^ +blockMapSize:/.test(line)).join("\n");
 }
 
 /**

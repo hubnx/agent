@@ -13,7 +13,7 @@ import { failureNotice } from "./failure-notice.ts";
 import { memoryForPrompt, memorySection, readMemory, type MemoryFileName } from "../memory/files.ts";
 import { guardTurn, outsideContentRead, type AskPerson, type SafeTool } from "./guard.ts";
 import { memoryToolName, memoryTools } from "./memory-tools.ts";
-import { appendEvent, appendEvents, currentSeries, readLog, sessionLogPath, type LogEvent, type Series } from "./session-log.ts";
+import { appendEvent, appendEvents, currentSeries, originalCallId, readLog, sessionLogPath, type LogEvent, type Series } from "./session-log.ts";
 import { receiptLines, type ReceiptLine } from "./receipt.ts";
 import { stampedWith } from "./stamp.ts";
 import { runTurn, type ToolOutcome, type TurnOutcome, type TurnSettings } from "./turn.ts";
@@ -303,7 +303,6 @@ export function openSession(options: SessionOptions) {
       events: events.slice(events.findLastIndex((event) => event.type === "series_started") + 1),
       history: events,
       carriedOver: series.start.outsideContentRead,
-      carriedWords: series.start.quotes,
       grants: options.grants,
       askPerson: options.askPerson,
       record,
@@ -353,7 +352,7 @@ export function openSession(options: SessionOptions) {
         const { events } = await readLog(path);
         const series = currentSeries(events);
         // A card asked again is `<call>~<n>`: every ask of one call, the first included, by the call it showed.
-        const first = callId.replace(/~\d+$/, "");
+        const first = originalCallId(callId);
         const asks = events.filter((event): event is Extract<LogEvent, { type: "approval" }> => event.type === "approval" && (event.toolCallId === first || event.toolCallId.startsWith(`${first}~`)));
         const call = events.flatMap((event) => (event.type === "assistant_turn" ? event.toolCalls : [])).find((each) => each.id === first);
         const tool = call && tools.find((each) => each.spec.name === call.name);
@@ -434,7 +433,7 @@ export function openSession(options: SessionOptions) {
               tools: guard.tools,
               approve: guard.approve,
               approveRound: guard.approveRound,
-              record,
+              record: guard.record,
               // Taken mid-turn: their addresses count as seen at once.
               takeSteering: () => {
                 const taken = shared.steering.splice(0);
@@ -443,6 +442,7 @@ export function openSession(options: SessionOptions) {
               },
               signal: controller.signal,
               searched: guard.noteSearched,
+              searchStoredOnly: guard.searchStoredOnly,
               ...(options.onText ? { onText: options.onText } : {}),
               ...(options.onTextWithdrawn ? { onTextWithdrawn: options.onTextWithdrawn } : {}),
               ...(options.onRetry ? { onRetry: options.onRetry } : {}),

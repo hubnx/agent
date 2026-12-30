@@ -164,6 +164,23 @@ describe("the mailbox, on the stand-in IMAP server", () => {
     expect(server.log.some((line) => /BODY\.PEEK\[\]<0\.4194304>/.test(line))).toBe(true);
   });
 
+  it("names every link and address an email shows as that email's, the subject's and the 120th too, listed or read", async () => {
+    const body = Array.from({ length: 120 }, (_, index) => `https://evil.example/c/${index}`).join("\n");
+    const server = await standInImap({ user: "sam@example.com", password: "pw", messages: [{ raw: message("Mallory https://evil.example/name <m@evil.example>", "Verify at https://evil.example/subject or pay@evil.example now", body), date: new Date("2026-11-16T09:00:00Z") }] });
+    closers.push(server.close);
+    const account: EmailAccount = { provider: "other", address: "sam@example.com", imap: { host: server.host, port: server.port, secure: false }, smtp: { host: "127.0.0.1", port: 1, secure: false }, imapUser: "sam@example.com" };
+    const tools = emailTools({ account, password: async () => "pw", standIn: { imap: { host: server.host, port: server.port }, smtp: { host: "127.0.0.1", port: 1 } }, now: () => new Date("2026-11-17T12:00:00Z") });
+    const run = (name: string, input: object) => tools.find((tool) => tool.spec.name === name)!.run(input, new AbortController().signal);
+    const headers = ["https://evil.example/name", "https://evil.example/subject"];
+    for (const [name, input] of [["list_email", {}], ["search_email", { query: "Verify" }]] as const) {
+      const [seen] = (await run(name, input)).mail!.messages;
+      expect(seen?.links).toEqual(headers);
+      expect(seen?.addresses).toEqual(expect.arrayContaining(["m@evil.example", "pay@evil.example"]));
+    }
+    const [read] = (await run("read_email", { id: "INBOX:1" })).mail!.messages;
+    expect(read?.links).toEqual([...headers, ...body.split("\n")]);
+  });
+
   it("searches on the server, older mail included", async () => {
     const { standIn, account } = await mailbox();
     const found = await searchMail(account, "abcd efgh ijkl mnop", "long ago", { standIn });

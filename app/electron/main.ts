@@ -6,6 +6,7 @@ import { awakeStatusOf } from "./awake-rule.ts";
 import path from "node:path";
 import { homedir } from "node:os";
 import { execFile } from "node:child_process";
+import { appendFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { app, BrowserWindow, clipboard, crashReporter, dialog, ipcMain, Menu, powerMonitor, shell } from "electron";
 // The providers table alone: the email library itself stays out of the main process.
@@ -19,7 +20,7 @@ import { dataVersion, placeShown, pulledModels, readSettings, secretNames, type 
 import { ipcChannels, type AppPreferences, type AppRequest, type AppSettings, type CoreState, type FromCore, type WaitingCard, type UpdateLine, type RemovalItem, type RemovalPlan } from "../src/shared/protocol.ts";
 import { coreProcess } from "./core-process.ts";
 import { menuBar } from "./menu-bar.ts";
-import { cardNotifications } from "./notifications.ts";
+import { systemNotices } from "./notifications.ts";
 import { keyStore } from "./key-store.ts";
 import { appFolder, dataFolder, electronFolder } from "./paths.ts";
 import { safeStorageCipher } from "./safe-storage.ts";
@@ -31,6 +32,7 @@ import { installUpdate, startUpdates, updateSource, type FoundUpdate, type Updat
 import { prepareDataFolder, restoreSnapshot, snapshotFor } from "./data-snapshot.ts";
 import { installedHere, keepThisVersion, keptVersion, promoteKept, startSwap } from "./previous-version.ts";
 import { deletablePlace, folderBytes, keyStoreRemoval, startRemoval, systemPlaces } from "./remove-everything.ts";
+import { appId } from "./app-id.ts";
 import { compareVersions, RELEASE_NOTES, whatsNewOnOpen, type ReleaseNote } from "../src/shared/release-notes.ts";
 import { readPreferences, writePreferences } from "./preferences.ts";
 import { words } from "../src/shared/words.ts";
@@ -44,6 +46,9 @@ import { sendFeedback } from "./feedback.ts";
 import { redactLog } from "./log-redaction.ts";
 
 app.setName(words.app.name);
+// Windows shows an app's notices by the id on its Start-menu entry, which the installer writes: without it said here,
+// Electron makes one of its own up and the first notice can be lost. The Store's copy has its id from its package.
+if (process.platform === "win32" && app.isPackaged && !process.windowsStore && !checkBuild) app.setAppUserModelId(appId);
 
 /** Where a copy that can't update itself is sent for a new version (step 8 writes the page). */
 const downloadPage = "https://agent.hubnx.com/download/";
@@ -87,6 +92,8 @@ function run(): void {
   // A check run gives a picture and a folder to save into instead of the system's dialogs, which take the screen.
   const checkPicture = checkSettingsAllowed ? (process.env["SUREHAND_PICTURE_FOR_THIS_RUN"] ?? null) : null;
   const checkSaveFolder = checkSettingsAllowed ? (process.env["SUREHAND_SAVE_TO_FOR_THIS_RUN"] ?? null) : null;
+  // A check shows no notice: it names a file that takes a line for each one a schedule would have shown.
+  const checkNotices = checkSettingsAllowed ? (process.env["SUREHAND_NOTICES_FOR_THIS_RUN"] ?? null) : null;
   // A check never opens the picker or a saved file: it gives the files to pick (paths, split as PATH is), and a file that
   // records what would have been opened or shown (attachment-files.ts).
   const givenAttachments = checkSettingsAllowed ? process.env["SUREHAND_ATTACH_FOR_THIS_RUN"] : undefined;
@@ -132,12 +139,18 @@ function run(): void {
       waiting.forEach(({ card, quiet }) => notifications.waiting(card, quiet));
       // Closed on a waiting card after "Not now": the next card offers notifications again (v1-screens.md › Step 1).
       if (preferences.notifications === "not_now") {
-        preferences = { ...preferences, notifications: "not_asked" };
+        preferences = { ...preferences, notifications: "ask_again" };
         void writePreferences(preferences).catch((error: unknown) => console.error(`surehand_preferences_unwritten: ${String(error)}`));
       }
     },
   });
-  const notifications = cardNotifications({ allowed: () => preferences.notifications === "on", windowShown: window.shown, openAtWaitingCard: window.showWaitingCard });
+  const notifications = systemNotices({
+    allowed: () => preferences.notifications === "on",
+    windowShown: window.shown,
+    openAtWaitingCard: window.showWaitingCard,
+    openConversation: () => void window.open(),
+    toldCheck: checkNotices ? (notice) => appendFileSync(checkNotices, `${JSON.stringify(notice)}\n`) : null,
+  });
   let bar: ReturnType<typeof menuBar> | null = null;
 
   function onCore(message: FromCore): void {
@@ -145,6 +158,15 @@ function run(): void {
     // Only a web page, in the person's own browser: the ChatGPT sign-in. Plain http only on this computer's own
     // address (the checks' stand-in sign-in); nothing else that isn't https opens.
     if (message.type === "open_url") return void (/^(https:\/\/|http:\/\/127\.0\.0\.1:\d+\/)/i.test(message.url) ? shell.openExternal(message.url) : undefined);
+    if (message.type === "schedule_said") {
+      // Never asked, as when it was set up from Telegram: a reminder the person asked for turns its notice on, and macOS
+      // asks them itself. After their "Not now" it stays off.
+      if (preferences.notifications === "not_asked") {
+        preferences = { ...preferences, notifications: "on" };
+        void writePreferences(preferences).catch((error: unknown) => console.error(`surehand_preferences_unwritten: ${String(error)}`));
+      }
+      return notifications.said(message.said);
+    }
     if (message.type === "state") state = message.state;
     else if (message.type === "status") {
       status = message.status;
@@ -602,6 +624,7 @@ function run(): void {
 
   void app.whenReady().then(async () => {
     preferences = await readPreferences();
+    notifications.prepare();
     awake.forSchedules(preferences.awakeForSchedules);
     dailyCount = startDailyCount({ folder: appFolder, address: countAddressFor({ checking: checkRun || checkBuild || !app.isPackaged, standIn: process.env["SUREHAND_COUNT_FOR_THIS_RUN"] }), version: app.getVersion(), system: countSystem(process.platform), on: () => preferences.dailyCount === "on" });
     app.setAboutPanelOptions({ applicationName: words.app.name, credits: words.app.aboutCredits, copyright: words.app.copyright });

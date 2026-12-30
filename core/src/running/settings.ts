@@ -30,7 +30,7 @@ export type Settings = {
   readonly toolsFolder: string;
   /** Which conversation is current: `/new` starts the next. */
   readonly conversation: number;
-  /** When a schedule's messages reach a phone without a sound, from and until these hours of the day. */
+  /** When a schedule's messages come without a sound, from and until these hours of the day; not one set for a time inside them. */
   readonly quietHours: QuietHours;
   /** The name, picture and way of talking the person chose for their assistant (running/assistant.ts). */
   readonly assistant: Assistant;

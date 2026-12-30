@@ -115,14 +115,16 @@ export type ToolSafety = {
   /** A tool that brings outside content into the conversation (a web page, an email, someone else's message), and how to name it. */
   readonly bringsOutsideContent?: (input: unknown) => string;
   /**
-   * Its output's web addresses count as seen (a page's links, search results). Only tools whose output comes
-   * from outside, never one that can repeat the model's own words: a file it wrote, a command's output, an
-   * error quoting its input all let a made-up address pass as seen (the tools review, 2026-11-13).
+   * The address of the page a call opens, as the tool reads it from its input. The web addresses in its output then count as
+   * shown by that page, and come from wherever its own address came (an email, say). Never on a tool whose output can repeat
+   * the model's own words: a file it wrote, a command's output, an error quoting its input all let a made-up address pass
+   * as seen (the tools review, 2026-11-13).
    */
-  readonly providesAddresses?: true;
+  readonly opensPage?: (input: unknown) => string;
   /**
-   * Its output is the person's email: its result's `mail` facts (from the messages' own headers) say who each address
-   * and link in it came from, unless the person wrote them too.
+   * Its output is the person's email: its result's `mail` facts say who sent each message, from its own headers, and name
+   * every address and link shown of it. Only the links named there count as shown, since its output can also quote the
+   * model's own words, and each opens on a card, unless the person wrote it too.
    */
   readonly mailContent?: true;
   /**

@@ -282,3 +282,59 @@ describe("web search on the Messages API", () => {
     expect(seen.at(-1)).toMatchObject({ type: "done", stopReason: "paused" });
   });
 });
+
+// The refusal and the setting that answers it, as Anthropic documents them (Preserved thinking › Fix "bound to a
+// different conversation", read 2026-12-29).
+describe("a conversation whose tools, instructions or earlier messages had changed", () => {
+  const refusal = (message: string) => JSON.stringify({ type: "error", error: { type: "invalid_request_error", message } });
+  const bound = refusal("messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation. Remove the block, or set `thinking.block_binding.prefix_mismatch_behavior` to \"drop_block\".");
+  const answered = sse(start(), ...textBlock(0, "Here it is."), ...stop("end_turn"));
+  const dropping = { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } };
+
+  /** Answers each call in turn, the last answer for all that follow, and keeps what each was sent. */
+  function answering(...answers: readonly (readonly [status: number, body: string])[]) {
+    const calls: { readonly headers: Headers; readonly body: Record<string, unknown> }[] = [];
+    const provider = anthropicProvider({
+      apiKey: secretKey,
+      fetch: (async (_url: string | URL | Request, init?: RequestInit) => {
+        const [status, body] = answers[Math.min(calls.length, answers.length - 1)]!;
+        calls.push({ headers: new Headers(init?.headers), body: JSON.parse(String(init?.body)) as Record<string, unknown> });
+        return new Response(body, { status });
+      }) as typeof fetch,
+    });
+    const ask = async (model = request.model) => {
+      let text = "";
+      for await (const event of provider.stream({ ...request, model })) if (event.type === "text") text += event.delta;
+      return text;
+    };
+    return { calls, ask };
+  }
+
+  it("is sent again without the reasoning that no longer fits, and so is every later call of that model", async () => {
+    const { calls, ask } = answering([400, bound], [200, answered]);
+    expect(await ask()).toBe("Here it is.");
+    expect(await ask()).toBe("Here it is.");
+    expect(await ask("claude-haiku-5-5")).toBe("Here it is.");
+    expect(calls.map((call) => call.headers.get("anthropic-beta"))).toEqual([null, "thinking-binding-controls-2026-08-01", "thinking-binding-controls-2026-08-01", null]);
+    expect(calls.map((call) => call.body["thinking"])).toEqual([undefined, dropping, dropping, undefined]);
+    expect(calls.map((call) => call.headers.get("x-api-key"))).toEqual([secretKey, secretKey, secretKey, secretKey]);
+    // Nothing else of the request changes.
+    const { thinking: _thinking, ...rest } = calls[1]!.body;
+    expect(rest).toEqual(calls[0]!.body);
+  });
+
+  it("sends each of two calls refused at once again, once", async () => {
+    const { calls, ask } = answering([400, bound], [400, bound], [200, answered]);
+    expect(await Promise.all([ask(), ask()])).toEqual(["Here it is.", "Here it is."]);
+    expect(calls.map((call) => call.body["thinking"])).toEqual([undefined, undefined, dropping, dropping]);
+  });
+
+  it("is told as it is when it's refused again, and no other refusal is sent twice", async () => {
+    const again = answering([400, bound]);
+    await expect(again.ask()).rejects.toMatchObject({ kind: "bad_request", status: 400 });
+    expect(again.calls).toHaveLength(2);
+    const other = answering([400, refusal("messages.1.content.0: Invalid `signature` in `thinking` block")]);
+    await expect(other.ask()).rejects.toMatchObject({ kind: "bad_request", status: 400 });
+    expect(other.calls).toHaveLength(1);
+  });
+});

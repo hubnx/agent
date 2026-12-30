@@ -89,6 +89,7 @@ function reply(messages: readonly ChatMessage[]): object[] {
   // The weather (check-weather.ts): the town's forecast from the stand-in MET, said without MET's credit, as a model
   // may drop it: hubnx Agent adds it by code (core/src/agent/credits.ts).
   if (last?.role === "tool" && lastCalled === "weather") return say(textOf(last).replace(/\s*Data from MET Norway[^\n]*$/, ""));
+  if (last?.role === "tool" && /Call the bank/.test(textOf(last))) return say("Set up: I'll remind you to call the bank.");
   if (last?.role === "tool") return say(/Not run/.test(textOf(last)) ? "OK, I won't set that up." : "Set up: I'll remind you to water the plants every hour, starting at the top of the next hour.");
   // A picture in the person's message (check-discord.ts): said back with its name, so a check can tell it reached the AI.
   const pictures = typeof last?.content === "object" && last.content !== null ? last.content.filter((part) => part.type === "image_url").length : 0;
@@ -98,6 +99,9 @@ function reply(messages: readonly ChatMessage[]): object[] {
   if (/calendar|my day/i.test(textOf(last))) return call("call_day", "read_calendar", {});
   if (/weather in porto/i.test(textOf(last))) return call("call_weather", "weather", { place: "Porto", day: "today" });
   const asked = textOf(last);
+  // A reminder at a time of its own (check-schedules.ts), whose notice comes with the window closed.
+  const once = /call the bank on (\d{4}-\d{2}-\d{2}) at (\d{2}:\d{2})/i.exec(asked);
+  if (once) return call("call_bank", "set_schedule", { name: "Call the bank", timing: { kind: "once", date: once[1], time: once[2] }, action: { kind: "tell", text: "Ask about the new card" } });
   if (/water/i.test(asked)) {
     const input = { name: "Water", timing: { kind: "every", minutes: 60 }, action: { kind: "tell", text: "Water the plants" } };
     return [{ choices: [{ delta: { tool_calls: [{ index: 0, id: "call_water", function: { name: "set_schedule", arguments: JSON.stringify(input) } }] }, finish_reason: "tool_calls" }] }, usage];

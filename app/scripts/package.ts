@@ -29,6 +29,7 @@ import { fileURLToPath } from "node:url";
 import { Arch, build, Platform } from "electron-builder";
 import { feedText, RELEASE_NOTES, type ReleaseNote } from "../src/shared/release-notes.ts";
 import { words } from "../src/shared/words.ts";
+import { appId } from "../electron/app-id.ts";
 import { makeUpdateKeys, publicKeyOf, signUpdateFile } from "../electron/update-signature.ts";
 import { chromiumNoticesFile, thirdPartyLicenses } from "./third-party-licenses.ts";
 import { appVersion } from "./start.ts";
@@ -182,7 +183,7 @@ export async function packageApp(target: PackageTarget, options: PackageOptions)
     publish: "never", // a release is its own step (step 8)
     targets: platform.createTarget(target === "win-store" ? "appx" : null, ...archs),
     config: {
-      appId: check ? "com.hubnx.agent.check" : "com.hubnx.agent",
+      appId: check ? `${appId}.check` : appId,
       productName: productNames[options.kind],
       copyright: "HubNX, Inc.",
       // The packaged app's own name: the updater's cache and Windows' install folder are named after it (the

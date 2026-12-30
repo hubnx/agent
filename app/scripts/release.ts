@@ -21,7 +21,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { RELEASE_NOTES, feedText } from "../src/shared/release-notes.ts";
 import { packageApp, type PackageTarget } from "./package.ts";
-import { releaseCommand, releaseFile, withStaging } from "./release-files.ts";
+import { releaseCommand, releaseFile, withoutMap, withStaging } from "./release-files.ts";
 import { appVersion } from "./start.ts";
 
 const appFolder = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -60,7 +60,7 @@ if (asked.command === "build") {
       for (const name of readdirSync(built).filter(releaseFile)) copyFileSync(path.join(built, name), path.join(files, name));
     }
     // The feeds aren't signed (each file is, by its .sig), so the share can be written after packaging.
-    for (const feed of feeds()) writeFileSync(path.join(files, feed), withStaging(readFileSync(path.join(files, feed), "utf8"), asked.staging));
+    for (const feed of feeds()) writeFileSync(path.join(files, feed), withStaging(withoutMap(readFileSync(path.join(files, feed), "utf8")), asked.staging));
     const gathered = readdirSync(files).sort();
     say(`${gathered.length} files, staging ${asked.staging}%: ${gathered.join(", ")}`);
   } finally {

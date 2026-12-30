@@ -8,7 +8,7 @@ import type { AskedCard, PersonAnswer } from "../../agent/guard.ts";
 import { readAttachments, type Attachment } from "../attachments.ts";
 import { saveAttachments, type SavedAttachment } from "../saved-attachments.ts";
 import { appChannelName, type Asking, type CardOutcome, type Channel, type IncomingMessage, type MessageOutcome, type Receipt, type SaidElsewhere, type TellExtras } from "../channel.ts";
-import { threadFile, type ThreadEntry } from "./thread.ts";
+import { threadFile, type CardView, type ThreadEntry } from "./thread.ts";
 
 /**
  * What the window is sent as it happens: a new entry, or one that changed (a card answered, then settled), by its id;
@@ -111,8 +111,9 @@ export function appChannel(options: AppChannelOptions) {
     // A reason belongs to the card it was written on: one left from an earlier card for this call (never taken) must not
     // go with this card's no (the cards review, 4).
     reasons.delete(card.callId);
-    const { tool: _tool, ...view } = card;
-    const asked: Extract<ThreadEntry, { kind: "card" }> = { kind: "card", id: newId(), at: now().toISOString(), card: view, ended: null };
+    const { tool, ...view } = card;
+    const shown: CardView = { ...view, ...(tool === "set_schedule" ? { setsSchedule: true } : {}) };
+    const asked: Extract<ThreadEntry, { kind: "card" }> = { kind: "card", id: newId(), at: now().toISOString(), card: shown, ended: null };
     return new Promise<PersonAnswer>((resolve) => {
       // `answer`: the person's own, handed back as given (an edited text, a draft), never rebuilt from the outcome.
       const end = (how: CardOutcome, answeredOn: string | null, answer?: PersonAnswer) => {

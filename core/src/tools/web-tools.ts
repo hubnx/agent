@@ -40,7 +40,7 @@ export function webTools(): SafeTool[] {
       },
       bringsOutsideContent: (input) => `the page ${shortAddress(urlOf(input))}`,
       // A page's links can be followed: they're the page's, which the model fetched from a seen address.
-      providesAddresses: true,
+      opensPage: urlOf,
     },
     async run(input, signal) {
       const url = urlOf(input);

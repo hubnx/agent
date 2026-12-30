@@ -6,7 +6,7 @@
 import type { SafeTool } from "../agent/guard.ts";
 import { originWords, type ActionDescription, type DescribeContext, type MailMessageSeen } from "../safety/gate.ts";
 import { quotedWords } from "../safety/quoted-words.ts";
-import { addressesIn, linkWords } from "../web/fetch.ts";
+import { addressesIn, linksIn, linkWords } from "../web/fetch.ts";
 import { addressesInText } from "./address.ts";
 import { providerNames } from "./providers.ts";
 import { parseRecipients, saveDraft, sendMail, type Outgoing } from "./send.ts";
@@ -37,7 +37,7 @@ export function emailTools(options: EmailToolOptions): SafeTool[] {
   };
   const standIn = options.standIn ?? null;
   const listed = (messages: readonly MessageSummary[], more: number, empty: string) =>
-    messages.length === 0 ? empty : [framing, "", ...messages.map((each) => `- ${each.id} · ${each.date.slice(0, 16).replace("T", " ")} UTC · From: ${each.from} · ${each.subject}${each.unread ? " · unread" : ""}`), ...(more > 0 ? [`(${more.toLocaleString("en")} more not listed)`] : [])].join("\n");
+    messages.length === 0 ? empty : [framing, "", ...messages.map(lineOf), ...(more > 0 ? [`(${more.toLocaleString("en")} more not listed)`] : [])].join("\n");
   const failed = (error: unknown) => {
     // A password that worked when connected and is refused now was revoked (a changed account password does that).
     if (error instanceof MailError && error.problem === "wrong_password") {
@@ -46,8 +46,13 @@ export function emailTools(options: EmailToolOptions): SafeTool[] {
     }
     return { output: error instanceof Error ? error.message : String(error), outcome: "failed" as const };
   };
-  /** A listed message as the guard needs it: who sent it by its header, and the addresses it shows. */
-  const seenOf = (message: MessageSummary): MailMessageSeen => ({ sender: message.sender ?? "an unknown sender", messageId: message.messageId, subject: message.subject, addresses: message.addresses, links: [] });
+  /** One email's line in a list: its headers. */
+  const lineOf = (each: MessageSummary) => `- ${each.id} · ${each.date.slice(0, 16).replace("T", " ")} UTC · From: ${each.from} · ${each.subject}${each.unread ? " · unread" : ""}`;
+  /**
+   * A message as the guard needs it: who sent it, by its header, and every address and link in the words shown of it, with
+   * no cap: only a link named here can be opened, on a card that says who sent it.
+   */
+  const seenOf = (message: MessageSummary, shown: string): MailMessageSeen => ({ sender: message.sender ?? "an unknown sender", messageId: message.messageId, subject: message.subject, addresses: [...new Set([...message.addresses, ...addressesInText(shown)])], links: addressesIn(shown) });
 
   const list: SafeTool = {
     spec: {
@@ -60,7 +65,6 @@ export function emailTools(options: EmailToolOptions): SafeTool[] {
       describe: () => ({ summary: "Look at your inbox", undoable: true }),
       onlyLooks: () => true,
       bringsOutsideContent: () => "your inbox",
-      providesAddresses: true,
       mailContent: true,
     },
     async run(input) {
@@ -68,7 +72,7 @@ export function emailTools(options: EmailToolOptions): SafeTool[] {
       const days = typeof given["days"] === "number" && given["days"] >= 1 && given["days"] <= 60 ? Math.round(given["days"]) : 14;
       try {
         const found = await listInbox(options.account, await passwordOrSay(), { days, unreadOnly: given["unread_only"] === true, standIn, ...(options.now ? { now: options.now() } : {}) });
-        return { output: listed(found.messages, found.more, `Nothing in the inbox from the last ${days} days${given["unread_only"] === true ? " is unread" : ""}.`), outcome: "succeeded", mail: { messages: found.messages.map(seenOf) } };
+        return { output: listed(found.messages, found.more, `Nothing in the inbox from the last ${days} days${given["unread_only"] === true ? " is unread" : ""}.`), outcome: "succeeded", mail: { messages: found.messages.map((each) => seenOf(each, lineOf(each))) } };
       } catch (error) {
         return failed(error);
       }
@@ -86,7 +90,6 @@ export function emailTools(options: EmailToolOptions): SafeTool[] {
       describe: (input) => ({ summary: `Search your email for “${queryOf(input)}”`, undoable: true }),
       onlyLooks: () => true,
       bringsOutsideContent: () => "your email",
-      providesAddresses: true,
       mailContent: true,
     },
     async run(input) {
@@ -95,7 +98,7 @@ export function emailTools(options: EmailToolOptions): SafeTool[] {
       const folder = (input as Record<string, unknown>)["folder"];
       try {
         const found = await searchMail(options.account, await passwordOrSay(), query, { standIn, ...(typeof folder === "string" && folder.trim() !== "" ? { folder: folder.trim() } : {}) });
-        return { output: listed(found.messages, found.more, `No email matches “${query}”.`), outcome: "succeeded", mail: { messages: found.messages.map(seenOf) } };
+        return { output: listed(found.messages, found.more, `No email matches “${query}”.`), outcome: "succeeded", mail: { messages: found.messages.map((each) => seenOf(each, lineOf(each))) } };
       } catch (error) {
         return failed(error);
       }
@@ -113,7 +116,6 @@ export function emailTools(options: EmailToolOptions): SafeTool[] {
       describe: (input) => ({ summary: `Read the email ${idOf(input)}`, undoable: true }),
       onlyLooks: () => true,
       bringsOutsideContent: () => "an email",
-      providesAddresses: true,
       mailContent: true,
     },
     async run(input) {
@@ -134,9 +136,8 @@ export function emailTools(options: EmailToolOptions): SafeTool[] {
           message.text || "(no text)",
           ...(message.cut ? ["[Only the start of this email was downloaded: it's large with its attachments.]"] : []),
         ];
-        // Who sent it, by its header; the addresses and links its headers and text show (at most 50 and 100).
-        const seen: MailMessageSeen = { ...seenOf(message), addresses: [...new Set([...message.addresses, ...addressesInText(message.text).slice(0, 50)])], links: addressesIn(message.text).slice(0, 100) };
-        return { output: lines.join("\n"), outcome: "succeeded", mail: { messages: [seen] } };
+        const output = lines.join("\n");
+        return { output, outcome: "succeeded", mail: { messages: [seenOf(message, output)] } };
       } catch (error) {
         return failed(error);
       }
@@ -174,9 +175,12 @@ export function emailTools(options: EmailToolOptions): SafeTool[] {
         const origin = context.provenance?.addressOrigin(address);
         return origin && address !== repliedTo?.sender ? [`⚠ This address came from ${originWords(origin)}, not from you: ${address}`] : [];
       }),
-      ...addressesIn(outgoing.text).flatMap((url) => {
-        const origin = context.provenance?.linkOrigin(url);
-        return origin ? [`⚠ This link came from ${originWords(origin)}: ${linkWords(url)}`] : [];
+      ...linksIn(`${outgoing.subject}\n${outgoing.text}`).flatMap((ways) => {
+        for (const url of ways) {
+          const origin = context.provenance?.linkOrigin(url);
+          if (origin) return [`⚠ This link came from ${originWords(origin)}: ${linkWords(url)}`];
+        }
+        return [];
       }),
     ];
     return {
@@ -187,7 +191,7 @@ export function emailTools(options: EmailToolOptions): SafeTool[] {
       // The subject above the text, as every mail app shows it; To, Cc and Bcc only when the title can't say them all
       // (decision 5), each address once.
       lead: `Subject: ${outgoing.subject || "(none)"}`,
-      facts: [...(everyone.length > 1 ? [`To: ${outgoing.to.join(", ")}`, ...(outgoing.cc.length > 0 ? [`Cc: ${outgoing.cc.join(", ")}`] : []), ...(outgoing.bcc.length > 0 ? [`Bcc: ${outgoing.bcc.join(", ")}`] : [])] : []), ...replyLine, ...warnings],
+      facts: [...(everyone.length > 1 ? [`To: ${outgoing.to.join(", ")}`, ...(outgoing.cc.length > 0 ? [`Cc: ${outgoing.cc.join(", ")}`] : []), ...(outgoing.bcc.length > 0 ? [`Bcc: ${outgoing.bcc.join(", ")}`] : [])] : []), ...replyLine, ...new Set(warnings)],
       undoable: false,
       done: "Sent",
       notDone: "Not sent",

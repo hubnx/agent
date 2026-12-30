@@ -15,6 +15,7 @@ import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { ElectronApplication, Page } from "playwright-core";
 import { standInBotApi } from "@surehand/core/testing/telegram";
+import { words } from "../src/shared/words.ts";
 import { launchApp, local, shootEverySize } from "./app-run.ts";
 import { standInModel } from "./stand-in-model.ts";
 
@@ -41,7 +42,7 @@ try {
       const yes = page.getByRole("button", { name: "Set it up", exact: true });
       await yes.waitFor();
       // Notifications are offered under the first card that waits, not on first open (v1-screens.md › Step 1).
-      await page.getByText("Want a nudge when this window is closed?").waitFor();
+      await page.getByText(words.nudge.question).waitFor();
       await shoot(running, page, "2-card-waiting");
       await page.getByRole("button", { name: "Not now" }).click();
       // Return never says yes (v1-screens.md › Step 1): the card still waits after it.

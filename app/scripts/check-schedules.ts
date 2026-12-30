@@ -8,13 +8,17 @@
  * - Staying awake (v1-screens.md › Step 3): while a card waits macOS lists hubnx Agent as keeping the computer from
  *   idling into sleep, and not once the work is done; the switch "Keep this computer awake for schedules" holds it
  *   while on. Read from `pmset -g assertions`, which changes nothing.
+ * - A notice for a reminder (0.3.1): the yes to its card turns notices on; one set for a time shows its notice with the
+ *   window closed, with its sound, and stands in the conversation once the window is opened. No notice is drawn in a
+ *   check: the app writes what it would have shown (electron/notifications.ts).
  * Hidden, never taking the screen (app-run.ts). Result in surehand/local/schedules-check/result.txt (cleared first).
  *
  *   pnpm build && pnpm exec node scripts/check-schedules.ts
  */
 import { execFileSync } from "node:child_process";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { words } from "../src/shared/words.ts";
 import { launchApp, leftRunning, local } from "./app-run.ts";
 import { standInModel } from "./stand-in-model.ts";
 
@@ -42,13 +46,26 @@ const settles = async (want: boolean, pid: number) => {
   return keptAwakeBy(pid) === want;
 };
 
+const noticesFile = path.join(out, "notices.jsonl");
+/** The notices the app would have shown so far, for the schedule named. */
+const noticesFor = async (schedule: string): Promise<string[]> => {
+  const written = await readFile(noticesFile, "utf8").catch(() => "");
+  return written.split("\n").filter((line) => line !== "" && (JSON.parse(line) as { title: string }).title === schedule);
+};
+/** The next whole minute but one, as the person's own day and time (the checks run in Los Angeles): time enough to answer the card. */
+const soon = () => {
+  const at = new Date((Math.floor(Date.now() / 60_000) + 2) * 60_000);
+  const said = (locale: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { timeZone: "America/Los_Angeles", ...options }).format(at);
+  return { day: said("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }), time: said("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) };
+};
+
 const model = await standInModel().catch(() => null);
 if (!model) {
   note("FAILED: LM Studio's port (1234) is in use: close LM Studio, then run this again.");
   process.exit(1);
 }
 try {
-  const { running, page, close } = await launchApp({ route: "lmstudio", model: "scripted" });
+  const { running, page, close } = await launchApp({ route: "lmstudio", model: "scripted" }, undefined, { SUREHAND_NOTICES_FOR_THIS_RUN: noticesFile });
   const pid = running.process().pid!;
   try {
     const box = page.getByRole("textbox", { name: "Message hubnx Agent" });
@@ -57,7 +74,11 @@ try {
     await page.locator('.card[data-waiting="true"]').waitFor({ timeout: 60_000 });
     // Awake while working (v1-screens.md › Step 3): a card waiting is work under way.
     check(await settles(true, pid), "while a card waits, macOS lists hubnx Agent as keeping the computer awake");
+    const offered = await page.getByText(words.nudge.question).waitFor({ timeout: 10_000 }).then(() => true, () => false);
+    await page.screenshot({ path: path.join(out, "notices-offered.png") });
     await page.getByRole("button", { name: "Set it up", exact: true }).click();
+    const answered = await page.getByText(words.nudge.question).waitFor({ state: "detached", timeout: 10_000 }).then(() => true, () => false);
+    check(offered && answered, "the card offers notices on this computer, and a yes to the reminder answers that too");
     await page.locator('.card[data-outcome="done"]').waitFor({ timeout: 60_000 });
     await page.getByText("Set up: I'll remind you").waitFor({ timeout: 60_000 });
     check(await settles(false, pid), "once the work is done, it lets the computer sleep again");
@@ -85,6 +106,8 @@ try {
     await sheet.getByRole("button", { name: "Done", exact: true }).click();
     const told = await page.locator(".thread").getByText("Water the plants", { exact: true }).waitFor({ timeout: 30_000 }).then(() => true, () => false);
     check(told, "Run now: its message comes in the conversation");
+    const waterNotices = await noticesFor("Water");
+    check(waterNotices.length === 1 && waterNotices[0]!.includes('"body":"Water the plants"'), `and its notice on this computer: ${waterNotices.join(" ")}`);
     // A reminder's run doesn't use the AI, so its Log row comes from the schedule's own record (3a's gap).
     await page.getByRole("button", { name: "Log" }).click();
     const reminded = await page.locator("dialog#log .log-row").filter({ hasText: "Your schedule “Water” told you: “Water the plants”" }).waitFor({ timeout: 10_000 }).then(() => true, () => false);
@@ -109,6 +132,28 @@ try {
     const held = await settles(true, pid);
     await keepAwake.click();
     check(held && (await settles(false, pid)), "its switch keeps the computer awake while on, and lets it sleep when off");
+    check(await page.getByRole("switch", { name: words.settings.notifications }).isChecked(), "Settings › Notifications is on since the yes");
+    await page.keyboard.press("Escape");
+
+    // A reminder for a time of its own, due with the window closed.
+    const { day, time } = soon();
+    await box.fill(`Remind me to call the bank on ${day} at ${time}`);
+    await box.press("Enter");
+    const bank = page.locator('.card[data-waiting="true"]');
+    await bank.waitFor({ timeout: 60_000 });
+    await bank.getByRole("button", { name: "Set it up", exact: true }).click();
+    await page.getByText("Set up: I'll remind you to call the bank.").waitFor({ timeout: 60_000 });
+    await running.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach((window) => window.close()));
+    const windowsOpen = () => running.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
+    for (let tries = 0; tries < 50 && (await windowsOpen()) > 0; tries++) await new Promise((resolve) => setTimeout(resolve, 100));
+    check((await windowsOpen()) === 0 && (await noticesFor("Call the bank")).length === 0, `the window is closed before the reminder of ${time}`);
+    for (let tries = 0; tries < 180 && (await noticesFor("Call the bank")).length === 0; tries++) await new Promise((resolve) => setTimeout(resolve, 1_000));
+    const bankNotices = await noticesFor("Call the bank");
+    check(bankNotices.length === 1 && bankNotices[0] === JSON.stringify({ title: "Call the bank", body: "Ask about the new card", silent: false }), `with the window closed, its notice comes once, with its sound: ${bankNotices.join(" ")}`);
+    const opened = running.waitForEvent("window");
+    await running.evaluate(({ app }) => void app.emit("activate"));
+    const inThread = await (await opened).locator(".thread").getByText("Ask about the new card", { exact: true }).waitFor({ timeout: 30_000 }).then(() => true, () => false);
+    check(inThread, "opened again, the window has the reminder in the conversation");
   } finally {
     await close();
   }

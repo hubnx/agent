@@ -14,7 +14,7 @@ export async function readPreferences(): Promise<AppPreferences> {
   try {
     const saved = JSON.parse(await readFile(file, "utf8")) as Partial<AppPreferences>;
     return {
-      notifications: saved.notifications === "on" || saved.notifications === "not_now" ? saved.notifications : defaults.notifications,
+      notifications: saved.notifications === "on" || saved.notifications === "not_now" || saved.notifications === "ask_again" ? saved.notifications : defaults.notifications,
       awakeForSchedules: saved.awakeForSchedules === true,
       strongerAi: saved.strongerAi === "offered" ? "offered" : defaults.strongerAi,
       dailyCount: saved.dailyCount === "on" || saved.dailyCount === "off" ? saved.dailyCount : defaults.dailyCount,

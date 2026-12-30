@@ -6,8 +6,7 @@
 import { lstat, readdir } from "node:fs/promises";
 import path from "node:path";
 import { afterQuitScript, cmdQuote, shellQuote, startAfterQuit, type AfterQuit } from "./after-quit.ts";
-
-const appId = "com.hubnx.agent";
+import { appId } from "./app-id.ts";
 
 /** A folder's size in bytes, walking at most `most` entries (a huge files folder is said as at least that). */
 export async function folderBytes(folder: string, most = 200_000): Promise<number | null> {

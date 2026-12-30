@@ -53,8 +53,14 @@ export function startUpdates(options: {
   // installs (at quit too) only once its signature has checked out (update-signature.ts).
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = installable && process.platform === "darwin";
+  // Every update whole. A partial download that fails (electron-updater 6.8.11) closes its files while what it was still
+  // writing goes on, into whatever file is opened next: the whole download that follows, its checksum already counted, or
+  // one of the person's.
+  autoUpdater.disableDifferentialDownload = true;
   let found: FoundUpdate | null = null;
   let frozen = false;
+  /** A version's file is here, from its download's end on: being checked, or ready. */
+  let arrived = false;
   const announce = (next: FoundUpdate | null) => {
     if (frozen) return;
     found = next;
@@ -69,19 +75,25 @@ export function startUpdates(options: {
     if (found?.kind === "downloading") announce(null); // the next check tries again
   });
   autoUpdater.on("update-available", (info: UpdateInfo) => {
-    if (frozen || info.version === options.skipped()) return;
+    // The check under way as a version arrived can name a newer one. Fetching it would first empty the folder the file here
+    // waits in, and an AppImage restarted into it then deletes itself with nothing to put in its place. The next start asks again.
+    if (frozen || arrived || info.version === options.skipped()) return;
     if (!installable) return announce(news(info, "out_of_reach"));
     announce(news(info, "downloading"));
     autoUpdater.downloadUpdate().catch(() => undefined); // its failure is the error event's, logged above
   });
-  const ready = (info: UpdateInfo & { readonly downloadedFile?: string }) =>
-    frozen ? undefined : void signedRight(info).then(async (right) => {
+  const ready = (info: UpdateInfo & { readonly downloadedFile?: string }) => {
+    if (frozen) return;
+    arrived = true;
+    void signedRight(info).catch(() => false).then(async (right) => {
       // A file whose signature doesn't verify never installs: said in the log, and the next version is waited for.
+      arrived = right;
       if (!right) return console.error(`surehand_update_signature_failed version=${info.version}`);
       if (installable) autoUpdater.autoInstallOnAppQuit = true;
       await options.beforeReady(info.version).catch((error: unknown) => console.error(`surehand_previous_unkept: ${error instanceof Error ? error.message : String(error)}`));
       announce(news(info, "ready"));
     });
+  };
   if (process.platform === "darwin") {
     // electron-updater has the update before Squirrel takes it in, and it installs only after Squirrel has it.
     let downloaded: UpdateInfo | null = null;

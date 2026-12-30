@@ -6,7 +6,7 @@ import type { SavedAttachment } from "@surehand/core/channels";
 import type { Status } from "@surehand/core/running";
 import { clockTime, useClockStyle } from "@surehand/core/schedules";
 import iconUrl from "../../brand/icon.svg";
-import type { AppPreferences, CoreState, Meter, SurehandBridge } from "../shared/protocol.ts";
+import type { CoreState, Meter, SurehandBridge } from "../shared/protocol.ts";
 import { statusLine } from "../shared/status-line.ts";
 import { words } from "../shared/words.ts";
 import { attachmentTray, savedChips } from "./attachment-view.ts";
@@ -194,7 +194,12 @@ function entryView(entry: ThreadEntry): HTMLElement {
   }
   if (entry.kind === "card") {
     return cardView(entry, {
-      answer: (choice, reason) => void surehand.request({ method: "answer_card", cardId: entry.id, choice, ...(reason ? { reason } : {}) }),
+      answer: (choice, reason) => {
+        // A yes to a reminder is a yes to its notice, where the person hasn't said otherwise (read now: Settings may have
+        // changed since the card came): macOS asks them itself now, never first at the reminder's own time.
+        if (choice === "yes_once" && entry.card.setsSchedule) void surehand.preferences().then(({ notifications }) => (notifications === "not_asked" ? chooseNotifications("on") : undefined));
+        void surehand.request({ method: "answer_card", cardId: entry.id, choice, ...(reason ? { reason } : {}) });
+      },
       askAgain: () => void surehand.request({ method: "ask_again", callId: entry.card.callId }),
       openSetting: (setting) => void settings.open(setting),
     });
@@ -256,7 +261,7 @@ function show(entry: ThreadEntry): void {
   else thread.append(view);
   if (draft?.isConnected && !before) thread.append(draft);
   shown.set(entry.id, view);
-  if (entry.kind === "card" && entry.ended === null) offerNotificationsUnder(view);
+  if (entry.kind === "card" && entry.ended === null) offerNotificationsUnder(view, entry.card.setsSchedule === true);
   if (atBottom || (entry.kind === "message" && entry.by === "person" && !entry.via)) {
     scroller.scrollTop = scroller.scrollHeight;
     following = true;
@@ -432,27 +437,33 @@ surehand.onShowWaitingCard((cardId) => {
 });
 
 // Notifications are offered under the first card that waits, once it's clear why they'd help; never on first open,
-// never over the thread (v1-screens.md › Step 1). macOS's own question is explained before it comes.
-let notifications: AppPreferences["notifications"] | null = null;
-const preferencesRead = surehand.preferences().then((preferences) => (notifications = preferences.notifications));
+// never over the thread (v1-screens.md › Step 1). macOS's own question is explained before it comes. After a "Not now",
+// again under a card that sets up a schedule, since a reminder nobody sees is one missed: once each time the window opens.
+let declinedHere = false;
+let notificationsOffer: HTMLElement | null = null;
 
-function offerNotificationsUnder(card: HTMLElement): void {
-  void preferencesRead.then(() => {
-    if (notifications !== "not_asked" || thread.querySelector(".nudge") || !card.isConnected) return;
-    const choose = (choice: "on" | "not_now") => () => {
-      notifications = choice;
-      thread.querySelector(".nudge")?.remove();
-      void surehand.app({ method: "notifications", choice });
-    };
-    card.after(
-      element(
-        "div",
-        { className: "nudge", attributes: { role: "status" } },
-        element("p", { textContent: words.nudge.question }),
-        element("div", { className: "nudge-actions" }, button(words.nudge.turnOn, choose("on")), button(words.nudge.notNow, choose("not_now"), "quiet")),
-        element("p", { className: "nudge-note", textContent: words.nudge.note }),
-      ),
+function chooseNotifications(choice: "on" | "not_now"): void {
+  if (choice === "not_now") declinedHere = true;
+  notificationsOffer?.remove();
+  notificationsOffer = null;
+  void surehand.app({ method: "notifications", choice });
+}
+
+function offerNotificationsUnder(card: HTMLElement, forSchedule: boolean): void {
+  // Read each time: a schedule set up from Telegram turns them on without this window.
+  void surehand.preferences().then(({ notifications }) => {
+    const askable = notifications === "not_asked" || notifications === "ask_again" || (notifications === "not_now" && forSchedule && !declinedHere);
+    if (!askable || thread.querySelector(".nudge") || !card.isConnected) return;
+    // Windows and Linux don't ask.
+    const notes = [...(forSchedule && notifications === "not_asked" ? [words.nudge.withYes] : []), ...(navigator.userAgent.includes("Macintosh") ? [words.nudge.note] : [])];
+    notificationsOffer = element(
+      "div",
+      { className: "nudge", attributes: { role: "status" } },
+      element("p", { textContent: words.nudge.question }),
+      element("div", { className: "nudge-actions" }, button(words.nudge.turnOn, () => chooseNotifications("on")), button(words.nudge.notNow, () => chooseNotifications("not_now"), "quiet")),
+      ...(notes.length > 0 ? [element("p", { className: "nudge-note", textContent: notes.join(" ") })] : []),
     );
+    card.after(notificationsOffer);
   });
 }
 

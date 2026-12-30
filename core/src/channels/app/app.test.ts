@@ -57,6 +57,15 @@ describe("the app channel", () => {
     expect((await again.channel.thread()).map((entry) => entry.kind === "message" && `${entry.by}: ${entry.text}`)).toEqual(["person: Hi there", "surehand: Hello! I'm **hubnx Agent**."]);
   });
 
+  it("tells the window a schedule's card from any other, without the tool's inner name", async () => {
+    const { channel, events } = opened();
+    void channel.askPerson({ ...card, tool: "set_schedule", summary: "Set up a schedule" }, new AbortController().signal);
+    void channel.askPerson(card, new AbortController().signal);
+    const shown = events.flatMap(({ entry }) => (entry.kind === "card" ? [entry.card] : []));
+    expect(shown.map((each) => [each.summary, each.setsSchedule, "tool" in each])).toEqual([["Set up a schedule", true, false], ["Send an email to Ann", undefined, false]]);
+    await channel.stop();
+  });
+
   it("answers a card once, with one of its own buttons, and shows how it ended", async () => {
     const { channel, events } = opened();
     const asked = channel.askPerson(card, new AbortController().signal);

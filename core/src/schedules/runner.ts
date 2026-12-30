@@ -9,7 +9,7 @@ import { spendingMonth, spendingMonthStart } from "./zoned.ts";
 import { join } from "node:path";
 import { tryFileLock } from "../safety/file-lock.ts";
 import { checkTimeLimitMs, runCheck as checkNow, type CheckResult, type CheckSpec, type CheckState } from "./checks.ts";
-import { scheduleStore, type PendingClaim, type ScheduleDefinition, type ScheduleEvent, type ScheduleState } from "./record.ts";
+import { longestFinding, scheduleStore, type OpenRun, type PendingClaim, type ScheduleDefinition, type ScheduleEvent, type ScheduleState } from "./record.ts";
 import { catchUpWindowMs, describeWhen, nextRun, runsBetween } from "./timing.ts";
 import { wallTimeAt } from "./zoned.ts";
 
@@ -34,10 +34,16 @@ export type ModelRunResult =
   /** `scheduleLimit`: the schedule's own monthly limit refused it, which pauses it until the month turns. */
   | { readonly kind: "failed"; readonly notice: string; readonly scheduleLimit: boolean };
 
+/**
+ * Which schedule is speaking, and whether the person chose this very hour for it: a 6:30 reminder makes its sound in
+ * quiet hours too. Never for one that comes every so many minutes, or late, or that waited long for its answer.
+ */
+export type SaidBy = { readonly schedule: string; readonly atChosenHour: boolean };
+
 export type ScheduleHost = {
   readonly dataFolder: string;
   /** Sends words to the person's own chat. */
-  readonly tell: (text: string) => Promise<void>;
+  readonly tell: (text: string, by: SaidBy) => Promise<void>;
   /** Runs the model for a schedule, in a short conversation of its own (agent/schedule-runs.ts). */
   readonly askModel: (run: ModelRun) => Promise<ModelRunResult>;
   readonly runCheck?: (spec: CheckSpec, saved: CheckState, signal: AbortSignal) => Promise<CheckResult>;
@@ -54,6 +60,9 @@ export type ScheduleHost = {
 const failuresBeforePause = 5;
 const tellFailingAgainAfterMs = 24 * 60 * 60_000;
 const soonMs = 60 * 60_000;
+/** A run begins on time within the first, and is still told at the hour the person chose within the second. */
+const onTimeMs = 2 * 60_000;
+const toldOnTimeMs = 15 * 60_000;
 
 export function scheduleRunner(host: ScheduleHost) {
   const zone = host.timeZone ?? (() => "UTC");
@@ -70,15 +79,39 @@ export function scheduleRunner(host: ScheduleHost) {
   // earlier runs were still going, not because the computer slept (the second review: the tick before this one
   // says nothing about a schedule that waited behind others).
   const awake: { from: number; to: number }[] = [];
+  // Runs told in this process: while a full disk keeps the record from closing one, it isn't told again every minute.
+  const toldHere = new Set<string>();
   const runLock = (id: string) => join(host.dataFolder, "locks", `schedule-${encodeURIComponent(id)}.lock`);
 
-  async function tellAndRecord(id: string, about: Extract<ScheduleEvent, { type: "told" }>["about"], text: string): Promise<void> {
+  /** Whether what's told now is at the hour the person chose, within so long of its time (SaidBy). */
+  const atChosenHour = (definition: ScheduleDefinition, slot: string, withinMs: number) => definition.timing.kind !== "every" && Math.abs(now().getTime() - Date.parse(slot)) <= withinMs;
+
+  async function tellAndRecord({ id, name }: ScheduleDefinition, about: Extract<ScheduleEvent, { type: "told" }>["about"], text: string): Promise<void> {
     try {
-      await host.tell(text);
+      await host.tell(text, { schedule: name, atChosenHour: false });
       await store.change(id, () => ({ add: [{ type: "told", at: now().toISOString(), about, text }], result: null }));
     } catch (error) {
       host.onError?.("schedule_run_error", id, error);
     }
+  }
+
+  /**
+   * A run another process left open: told of, then closed in the record. Stopped between the two (the channels can still
+   * be starting), or taken by no channel, it stays open and is told at the next tick or start: better twice than never.
+   */
+  async function endInterrupted(id: string, openRun: OpenRun, definition: ScheduleDefinition, at: Date): Promise<void> {
+    const { action, name } = definition;
+    const when = describeWhen(new Date(openRun.slot), definition.zone, at);
+    // A reminder, or what a watch found (as much as the record keeps), is said again. A run of the AI isn't made again.
+    const words = action.kind === "tell" ? action.text : action.kind === "tell_finding" && openRun.finding ? `${name}: ${openRun.finding}${openRun.finding.length >= longestFinding ? "…" : ""}` : null;
+    const text = words === null ? `${name} was interrupted ${when} because hubnx Agent stopped. It isn't run again, since part of it may already have happened.` : `${words}\n(Due ${when}, just as hubnx Agent stopped: it may have come already.)`;
+    const told: ScheduleEvent[] = [];
+    if (!toldHere.has(openRun.runId)) {
+      await host.tell(text, { schedule: name, atChosenHour: words !== null && atChosenHour(definition, openRun.slot, onTimeMs) });
+      told.push({ type: "told", at: now().toISOString(), about: "interrupted", text });
+      toldHere.add(openRun.runId);
+    }
+    await store.change(id, () => ({ add: [{ type: "run_ended", at: now().toISOString(), runId: openRun.runId, outcome: "interrupted", detail: "hubnx Agent stopped while it was running." }, ...told], result: null }));
   }
 
   /** Why a time passed without its run, in the person's words. */
@@ -124,7 +157,7 @@ export function scheduleRunner(host: ScheduleHost) {
       });
       if (!held.held && forced) {
         const state = await store.state(id);
-        if (state) await tellAndRecord(id, "ran", `${state.definition.name} is already running in another hubnx Agent window.`);
+        if (state) await tellAndRecord(state.definition, "ran", `${state.definition.name} is already running in another hubnx Agent window.`);
       }
     } finally {
       doneStarting();
@@ -135,12 +168,11 @@ export function scheduleRunner(host: ScheduleHost) {
     const at = now();
     // This process holds the run lock, so a run still open in the record belongs to a process that's gone:
     // one that crashed, or was closed mid-run.
-    const interrupted = await store.change(id, (state) =>
-      state?.openRun ? { add: [{ type: "run_ended", at: at.toISOString(), runId: state.openRun.runId, outcome: "interrupted", detail: "hubnx Agent stopped while it was running." }], result: state } : { add: [], result: null },
-    );
-    if (interrupted?.openRun) {
-      const definition = interrupted.definition;
-      await tellAndRecord(id, "interrupted", `${definition.name} was interrupted ${describeWhen(new Date(interrupted.openRun.slot), definition.zone, at)} because hubnx Agent stopped. It isn't run again, since part of it may already have happened.`);
+    const left = await store.state(id);
+    if (left?.openRun) {
+      // Telling it waits for the channels, which holds no other schedule back.
+      doneStarting();
+      await endInterrupted(id, left.openRun, left.openRun.of ?? left.definition, at);
     }
     let state = await store.state(id);
     if (!state) return;
@@ -148,7 +180,7 @@ export function scheduleRunner(host: ScheduleHost) {
       // From the month's first moment, so a run due since then (a briefing at 08:00 on the 1st) still happens.
       const monthStart = spendingMonthStart(at, zone()).toISOString();
       await store.change(id, () => ({ add: [{ type: "resumed", at: at.toISOString(), from: monthStart }], result: null }));
-      await tellAndRecord(id, "works_again", `${state.definition.name} runs again: a new month's limit has started.`);
+      await tellAndRecord(state.definition, "works_again", `${state.definition.name} runs again: a new month's limit has started.`);
       state = (await store.state(id))!;
     }
     if (state.status !== "active") return;
@@ -157,12 +189,13 @@ export function scheduleRunner(host: ScheduleHost) {
     // A claim a crash left half-written never started: it's finished now, acting on what was found then.
     if (state.pending) {
       const pending = await store.claimPending(id);
-      if (pending) await actAndEnd(state, pending, null, doneStarting);
+      if (pending) await actAndEnd(state, pending, { dueAt: null, onTime: false }, doneStarting);
       return;
     }
 
     let slot: Date;
     let dueAt: string | null = null;
+    let onTime = false;
     const timeBound = definition.check.kind === "always";
     if (forced) {
       slot = forced;
@@ -183,11 +216,12 @@ export function scheduleRunner(host: ScheduleHost) {
         await store.change(id, () => ({ add: [{ type: "missed", at: at.toISOString(), count: missedCount, from: found.firstMissed.toISOString(), to: to.toISOString() }], result: null }));
         if (timeBound) {
           const what = missedCount === 1 ? `didn't run ${describeWhen(found.firstMissed, definition.zone, at)}` : `didn't run ${missedCount === null ? "many" : missedCount} times, since ${describeWhen(found.firstMissed, definition.zone, at)}`;
-          await tellAndRecord(id, "missed", `${definition.name} ${what}, ${missedBecause(found.firstMissed)}.${skipsLatest ? ` Say "run ${definition.name}" to run it now.` : ""}`);
+          await tellAndRecord(definition, "missed", `${definition.name} ${what}, ${missedBecause(found.firstMissed)}.${skipsLatest ? ` Say "run ${definition.name}" to run it now.` : ""}`);
         }
       }
       if (skipsLatest) return;
-      if (timeBound && late > 2 * 60_000) dueAt = describeWhen(slot, definition.zone, at);
+      onTime = late <= onTimeMs;
+      if (timeBound && !onTime) dueAt = describeWhen(slot, definition.zone, at);
     }
 
     let result: CheckResult;
@@ -198,36 +232,36 @@ export function scheduleRunner(host: ScheduleHost) {
       if (stopping.signal.aborted) return;
       const cause = causeOf(error, definition.check);
       await store.change(id, () => ({ add: [{ type: "check_failed", at: now().toISOString(), slot: slot.toISOString(), cause }], result: null }));
-      if (forced) await tellAndRecord(id, "failing", `${definition.name} didn't work: ${cause}`);
+      if (forced) await tellAndRecord(definition, "failing", `${definition.name} didn't work: ${cause}`);
       else await afterFailure(id, cause);
       return;
     }
     if (result.kind === "nothing_new") {
       if (state.failuresInRow > 0) {
         await store.change(id, () => ({ add: [{ type: "check_ok", at: now().toISOString(), slot: slot.toISOString() }], result: null }));
-        if (state.failingToldAt !== null) await tellAndRecord(id, "works_again", `${definition.name} works again.`);
+        if (state.failingToldAt !== null) await tellAndRecord(definition, "works_again", `${definition.name} works again.`);
       }
       const today = wallTimeAt(at, definition.zone);
       await store.recordQuiet(id, slot.toISOString(), `${today.year}-${String(today.month).padStart(2, "0")}-${String(today.day).padStart(2, "0")}`, result.state, definition.check);
-      if (forced) await tellAndRecord(id, "ran", `Checked ${definition.name}: nothing new.`);
+      if (forced) await tellAndRecord(definition, "ran", `Checked ${definition.name}: nothing new.`);
       return;
     }
     if (result.kind === "first_look") {
       await store.recordFirstLook(id, slot.toISOString(), result.state, result.summary, definition.check);
-      if (forced) await tellAndRecord(id, "ran", `Checked ${definition.name}: ${result.summary}`);
+      if (forced) await tellAndRecord(definition, "ran", `Checked ${definition.name}: ${result.summary}`);
       return;
     }
 
     // Claimed before acting: from here this time is used, whatever happens.
     const runId = await store.claim(id, { slot: slot.toISOString(), finding: result.finding, outsideContent: result.outsideContent, checkState: result.state, ranCheck: definition.check });
     if (runId === null) {
-      if (forced) await tellAndRecord(id, "ran", `${definition.name} has just run; its result is on its way.`);
+      if (forced) await tellAndRecord(definition, "ran", `${definition.name} has just run; its result is on its way.`);
       return;
     }
-    await actAndEnd(state, { runId, slot: slot.toISOString(), finding: result.finding, outsideContent: result.outsideContent }, dueAt, doneStarting);
+    await actAndEnd(state, { runId, slot: slot.toISOString(), finding: result.finding, outsideContent: result.outsideContent }, { dueAt, onTime }, doneStarting);
   }
 
-  async function actAndEnd(state: ScheduleState, claim: PendingClaim, dueAt: string | null, doneStarting: () => void): Promise<void> {
+  async function actAndEnd(state: ScheduleState, claim: PendingClaim, when: { readonly dueAt: string | null; readonly onTime: boolean }, doneStarting: () => void): Promise<void> {
     const definition = state.definition;
     const id = definition.id;
     const wasFailing = state.failingToldAt !== null;
@@ -235,39 +269,42 @@ export function scheduleRunner(host: ScheduleHost) {
     doneStarting();
     // Closing began while it was being claimed: nothing is done, and the open claim is told at the next start.
     if (stopping.signal.aborted) return;
-    const ended = await act(definition, claim, dueAt);
+    const ended = await act(definition, claim, when);
     // Closed mid-run: the claim stays open, so the next start tells the person it was interrupted.
     if (stopping.signal.aborted && ended.outcome !== "done") return;
+    toldHere.add(claim.runId);
     await store.change(id, () => ({ add: [{ type: "run_ended", at: now().toISOString(), runId: claim.runId, outcome: ended.outcome, detail: ended.detail }], result: null }));
     if (ended.outcome === "limit") {
       await store.change(id, () => ({ add: [{ type: "paused", at: now().toISOString(), by: "limit", month: monthOf(now()) }], result: null }));
-      await tellAndRecord(id, "paused", `${ended.detail} ${definition.name} is paused until next month, or until its limit is raised.`);
+      await tellAndRecord(definition, "paused", `${ended.detail} ${definition.name} is paused until next month, or until its limit is raised.`);
     } else if (ended.outcome === "failed") {
       await afterFailure(id, ended.detail ?? "It failed.");
     } else if (ended.outcome === "done" && wasFailing) {
-      await tellAndRecord(id, "works_again", `${definition.name} works again.`);
+      await tellAndRecord(definition, "works_again", `${definition.name} works again.`);
     }
   }
 
-  async function act(definition: ScheduleDefinition, claim: PendingClaim, dueAt: string | null): Promise<{ outcome: "done" | "failed" | "limit" | "stopped"; detail: string | null }> {
+  async function act(definition: ScheduleDefinition, claim: PendingClaim, { dueAt, onTime }: { readonly dueAt: string | null; readonly onTime: boolean }): Promise<{ outcome: "done" | "failed" | "limit" | "stopped"; detail: string | null }> {
     const late = dueAt ? `\n(Due ${dueAt}.)` : "";
+    // Asked as it's told: a brief can wait hours for its answer, or for a yes.
+    const by = (): SaidBy => ({ schedule: definition.name, atChosenHour: onTime && atChosenHour(definition, claim.slot, toldOnTimeMs) });
     try {
       switch (definition.action.kind) {
         case "tell":
-          await host.tell(`${definition.action.text}${late}`);
+          await host.tell(`${definition.action.text}${late}`, by());
           return { outcome: "done", detail: null };
         case "tell_finding":
-          await host.tell(`${definition.name}: ${claim.finding ?? ""}`);
+          await host.tell(`${definition.name}: ${claim.finding ?? ""}`, by());
           return { outcome: "done", detail: null };
         case "ask_model": {
           const answer = await host.askModel({ schedule: definition, slot: claim.slot, finding: claim.finding, outsideContent: claim.outsideContent, dueAt, signal: stopping.signal });
           if (answer.kind === "failed") return { outcome: answer.scheduleLimit ? "limit" : "failed", detail: answer.notice };
           if (answer.kind === "stopped") return { outcome: "stopped", detail: null };
           if (answer.kind === "did_nothing") {
-            await host.tell(`${definition.name} ran and did nothing.`);
+            await host.tell(`${definition.name} ran and did nothing.`, by());
             return { outcome: "done", detail: "did nothing" };
           }
-          await host.tell(answer.text);
+          await host.tell(answer.text, by());
           return { outcome: "done", detail: null };
         }
       }
@@ -285,14 +322,14 @@ export function scheduleRunner(host: ScheduleHost) {
     const at = now();
     if (state.failuresInRow >= failuresBeforePause) {
       await store.change(id, () => ({ add: [{ type: "paused", at: at.toISOString(), by: "failures" }], result: null }));
-      await tellAndRecord(id, "paused", `Paused ${definition.name} after ${failuresBeforePause} failures in a row: ${cause} Say "resume ${definition.name}" to start it again.`);
+      await tellAndRecord(definition, "paused", `Paused ${definition.name} after ${failuresBeforePause} failures in a row: ${cause} Say "resume ${definition.name}" to start it again.`);
       return;
     }
     const next = nextRun(definition.timing, definition.zone, new Date(definition.setUpAt), at);
     const soon = next !== null && next.getTime() - at.getTime() <= soonMs;
     const toldRecently = state.failingToldAt !== null && at.getTime() - new Date(state.failingToldAt).getTime() < tellFailingAgainAfterMs;
     if ((state.failuresInRow >= 2 || !soon) && !toldRecently) {
-      await tellAndRecord(id, "failing", `${definition.name} didn't work: ${cause}${next ? ` It tries again ${describeWhen(next, definition.zone, at)}.` : ""}`);
+      await tellAndRecord(definition, "failing", `${definition.name} didn't work: ${cause}${next ? ` It tries again ${describeWhen(next, definition.zone, at)}.` : ""}`);
     }
   }
 
@@ -313,7 +350,7 @@ export function scheduleRunner(host: ScheduleHost) {
     if (!state) {
       // Told once for each version of the file, by whichever window sees it first.
       if (await store.tellUnreadable(id)) {
-        await host.tell(`One of your schedules can't be read (its file, schedules/${id}.jsonl, may have been edited or damaged), so it isn't running. Your other schedules are fine.`).catch((error: unknown) => host.onError?.("schedule_run_error", id, error));
+        await host.tell(`One of your schedules can't be read (its file, schedules/${id}.jsonl, may have been edited or damaged), so it isn't running. Your other schedules are fine.`, { schedule: "Your schedules", atChosenHour: false }).catch((error: unknown) => host.onError?.("schedule_run_error", id, error));
       }
       return false;
     }

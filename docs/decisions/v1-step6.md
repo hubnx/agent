@@ -141,8 +141,10 @@ notarizing change these by kilobytes.
   (Sign in with ChatGPT, a key) adds nothing.
 - Against Nod's "about 1.8 GB on a Mac": hubnx Agent is about 125 MB to download and 280 MB on disk, or about 3.6 GB
   with a local model. Whether Nod's figure includes a model is *unverified*: the claim to make is Decided 2's.
-- The updater downloads only what changed, as Songbrew's does. Each update is a few megabytes unless Electron itself
-  changes.
+- The updater downloads each new version whole, about 125 MB. Up to 0.3.0 it downloaded only what changed, a few
+  megabytes: when such a download fails halfway, electron-updater (6.8.11) closes its files while what it was still
+  writing goes on, into whatever file is opened next, the whole download that follows among them. So a release no longer
+  carries the maps of a file's blocks that those copies ask for first, and they download it whole too.
 
 ## 1. An update, as the person meets it
 

@@ -197,6 +197,44 @@ describe("web search on the Responses API", () => {
     expect(openAIResponsesProvider({ displayName: "ChatGPT plan", payer: "chatgpt_plan", credential: async () => "t" }).webSearch).toBe("uncapped");
   });
 
+  it("opens no page live where only stored copies may be read", () => {
+    const stored = { ...request, webSearch: { maxUses: 7, storedOnly: true as const } };
+    for (const payer of ["api_key", "chatgpt_plan"] as const) expect(requestBody(payer, stored)["tools"]).toContainEqual({ type: "web_search", external_web_access: false });
+  });
+
+  it("asks again without searching when stored copies alone are refused, and only then", async () => {
+    const answered = sse({ type: "response.output_text.delta", output_index: 0, delta: "ok" }, completed([{ type: "message", role: "assistant", content: [{ type: "output_text", text: "ok" }] }]));
+    const asked = async (webSearch: NonNullable<ModelRequest["webSearch"]>, statuses: number[]) => {
+      const bodies: string[] = [];
+      const fake = (async (_url: string | URL | Request, init?: RequestInit) => {
+        bodies.push(String(init?.body));
+        const status = statuses.shift()!;
+        // -200: taken, then refused in the stream.
+        if (status === -200) return new Response(sse({ type: "error", code: "invalid_request_error", message: "Unknown parameter: 'tools[1].external_web_access'." }), { status: 200 });
+        return new Response(status === 200 ? answered : JSON.stringify({ error: { message: "Unknown parameter: 'tools[1].external_web_access'.", type: "invalid_request_error" } }), { status });
+      }) as typeof fetch;
+      const provider = openAIResponsesProvider({ displayName: "ChatGPT plan", payer: "chatgpt_plan", credential: async () => secretKey, fetch: fake });
+      const seen: ModelEvent[] = [];
+      const failed = await (async () => {
+        for await (const event of provider.stream({ ...request, webSearch })) seen.push(event);
+        return null;
+      })().catch((error: unknown) => error);
+      return { bodies, seen, failed };
+    };
+    const refused = await asked({ maxUses: 7, storedOnly: true }, [400, 200]);
+    expect(refused.failed).toBeNull();
+    expect(refused.seen).toContainEqual({ type: "text", delta: "ok" });
+    expect(refused.bodies.map((body) => body.includes("web_search"))).toEqual([true, false]);
+    const refusedLater = await asked({ maxUses: 7, storedOnly: true }, [-200, 200]);
+    expect(refusedLater.failed).toBeNull();
+    expect(refusedLater.bodies.map((body) => body.includes("web_search"))).toEqual([true, false]);
+    expect((await asked({ maxUses: 7, storedOnly: true }, [400, 400])).failed).toMatchObject({ kind: "bad_request" });
+    const live = await asked({ maxUses: 7 }, [400]);
+    expect(live.failed).toMatchObject({ kind: "bad_request" });
+    expect(live.bodies).toHaveLength(1);
+    expect((await asked({ maxUses: 7, storedOnly: true }, [401])).bodies).toHaveLength(1);
+  });
+
   it("reports each search as it runs, the pages the reply cites, and the searches in its usage", async () => {
     const search = (id: string, action: string) => ({ type: "web_search_call", id, status: "completed", action: { type: action, query: "porto trains" } });
     const message = { type: "message", role: "assistant", content: [{ type: "output_text", text: "Trains run hourly.", annotations: [{ type: "url_citation", url: "https://cp.pt/en", title: "CP", start_index: 0, end_index: 6 }, { type: "url_citation", url: "https://cp.pt/en", title: "CP", start_index: 7, end_index: 12 }] }] };

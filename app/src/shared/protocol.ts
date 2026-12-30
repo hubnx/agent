@@ -6,7 +6,7 @@ import type { EmailProviderId, ServerSettings } from "@surehand/core/email";
 import type { CardChoice, ThreadEntry } from "@surehand/core/channels/app";
 import type { Attachment } from "@surehand/core/channels/attachment-rules";
 import type { KeyedChoice, ModelRoute, TierChoice } from "@surehand/core/models";
-import type { Assistant, AssistantChange, LiveSettings, LogRow, QuietHours, Status } from "@surehand/core/running";
+import type { Assistant, AssistantChange, LiveSettings, LogRow, QuietHours, ScheduleSaid, Status } from "@surehand/core/running";
 import type { ClockStyle, ManageResult, ScheduleView } from "@surehand/core/schedules";
 import type { OutcomesView, PreviewView, SourceName } from "@surehand/core/imports";
 import type { MemoryLineFile, MemoryView } from "@surehand/core/memory";
@@ -353,6 +353,8 @@ export type FromCore =
   /** `quiet`: in the person's quiet hours, so no notification banner; the menu bar's dot stays. */
   | { readonly type: "card_waiting"; readonly card: WaitingCard; readonly quiet: boolean }
   | { readonly type: "card_ended"; readonly cardId: string }
+  /** A reminder, a brief, a watch's find, or a schedule's own trouble: a notice for each (electron/notifications.ts). */
+  | { readonly type: "schedule_said"; readonly said: ScheduleSaid }
   /** A page for the person's browser (the ChatGPT sign-in), opened by the main process. */
   | { readonly type: "open_url"; readonly url: string }
   /** The core reads, keeps or removes a key by name; only the main process can decrypt (electron/key-store.ts). */
@@ -480,10 +482,11 @@ export type UpdateLine =
 
 /**
  * The window's view of the app's preferences that live in the main process. Notifications are offered under a card
- * while "not_asked"; "not_now" turns back into "not_asked" once the window is closed with a card waiting.
+ * while "not_asked"; "not_now" turns into "ask_again" once the window is closed with a card waiting.
  */
 export type AppPreferences = {
-  readonly notifications: "not_asked" | "on" | "not_now";
+  /** `ask_again`: said "Not now", then closed the window on a waiting card, so the next card offers them once more. */
+  readonly notifications: "not_asked" | "on" | "not_now" | "ask_again";
   /** "Keep this computer awake for schedules" (v1-screens.md › Step 3): off until the person turns it on. */
   readonly awakeForSchedules: boolean;
   /** The stronger local model is offered once, ever (v1-step2.md › Review of 2b, 4). */

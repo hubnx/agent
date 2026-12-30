@@ -8,7 +8,7 @@ export { logRows, type LogItem, type LogRow } from "./log.ts";
 export { defaultDataFolder, defaultSettings, isQuietHours, readSettings, scheduleModelOf, secretNames, writeSettings, type QuietHours, type Settings } from "./settings.ts";
 export type { SwitchedAi } from "./conversation.ts";
 export { defaultAssistant, defaultAssistantName, drawnPictures, nameProblem, tones, type Assistant, type AssistantChange, type AssistantPicture, type DrawnPicture, type Tone } from "./assistant.ts";
-export { startSurehand, type LiveSettings, type RunningSurehand, type SurehandOptions } from "./start.ts";
+export { startSurehand, type LiveSettings, type RunningSurehand, type ScheduleSaid, type SurehandOptions } from "./start.ts";
 export type { Status } from "./status.ts";
 export { currentSystemZone } from "./system-zone.ts";
 export { copiesWords, deleteCopies, factMatcher, findCopies, type CopiesFound, type CopyKind, type FoundCopy } from "./forget.ts";

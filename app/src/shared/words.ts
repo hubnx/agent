@@ -552,9 +552,10 @@ export const words = {
     later: "Later",
   },
   nudge: {
-    question: "Want a nudge when this window is closed?",
+    question: "Want a notice on this computer when a reminder is due or hubnx Agent needs your yes?",
     turnOn: "Turn on notifications",
     notNow: "Not now",
+    withYes: "Your yes to this schedule turns them on too.",
     note: "macOS asks you to allow it first.",
   },
   status: {
@@ -578,7 +579,7 @@ export const words = {
   notifications: {
     cardTitle: "hubnx Agent needs your yes",
     onTitle: "Notifications are on",
-    onBody: "hubnx Agent tells you here when it needs your yes and its window is closed.",
+    onBody: "hubnx Agent tells you here when a reminder is due, and when it needs your yes and its window is closed.",
   },
   core: {
     stoppedUnexpectedly: (code: number | null) => `hubnx Agent's core stopped unexpectedly (code ${code}).`,
@@ -624,9 +625,9 @@ export const words = {
     quietHours: "Quiet hours",
     quietFrom: "From",
     quietUntil: "until",
-    quietHelp: "A schedule's messages reach your phone without a sound in these hours. Replies to you still do.",
+    quietHelp: "In these hours a schedule's messages come without a sound, here and on your phone. One you set for a time inside them still makes its sound then, and so do replies to you.",
     notificationsTitle: "Notifications",
-    notifications: "Tell me when a card waits and this window is closed",
+    notifications: "Show a notice for each reminder, brief and watch, and when a card waits and this window is closed",
     assistantTitle: "Your assistant",
     assistantName: "Name",
     assistantNameHelp: "What it's called in your conversation and on Telegram. The app stays hubnx Agent.",

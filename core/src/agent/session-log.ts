@@ -209,6 +209,11 @@ export function isPersonsOwn(event: LogEvent): event is Extract<LogEvent, { type
   return event.type === "user_message" && event.fromSurehand !== true;
 }
 
+/** A card asked again has its own approval id, `<call>~<n>`, for the same original call. */
+export function originalCallId(approvalId: string): string {
+  return approvalId.replace(/~\d+$/, "");
+}
+
 export function currentSeries(events: readonly LogEvent[]): Series | null {
   const startIndex = events.findLastIndex((event) => event.type === "series_started");
   if (startIndex === -1) return null;

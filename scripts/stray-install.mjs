@@ -16,7 +16,7 @@ if (stray.length > 0) {
   const folders = stray.flatMap((name) => [`${name}/node_modules`, `${name}/pnpm-lock.yaml`]).join(", ");
   console.error(
     `STRAY_INSTALL: ${stray.join(", ")} installed on its own, not at the workspace's versions. ` +
-      `Move ${folders} to the Trash, then run \`pnpm install --frozen-lockfile --prefer-offline\` at the top.`,
+      `Delete ${folders}, then run \`pnpm install --frozen-lockfile --prefer-offline\` at the top.`,
   );
   process.exit(1);
 }

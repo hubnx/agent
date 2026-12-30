@@ -251,6 +251,11 @@ describe("web search through OpenRouter", () => {
     expect(JSON.stringify(requestBody(settings(fakeFetch(200, "")), searching))).not.toContain("openrouter:web_search");
   });
 
+  it("searches by words alone, with Exa, where only stored copies may be read", () => {
+    const body = requestBody({ ...settings(fakeFetch(200, "")), webSearch: true }, { ...request, webSearch: { maxUses: 6, storedOnly: true } });
+    expect(body["tools"]).toContainEqual({ type: "openrouter:web_search", parameters: { engine: "exa" } });
+  });
+
   it("reports the searches it ran and the pages the reply cites", async () => {
     const body = sse(
       { choices: [{ delta: { content: "Trains run hourly.", annotations: [{ type: "url_citation", url_citation: { url: "https://cp.pt/en", title: "CP", start_index: 0, end_index: 6 } }] }, finish_reason: "stop" }] },

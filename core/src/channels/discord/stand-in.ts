@@ -49,7 +49,8 @@ export async function standInDiscord(options: { readonly token: string; readonly
   const files = new Map<string, { readonly bytes: Uint8Array; readonly mediaType: string }>();
   let nextAttachmentId = 5_000_000_000_000_000_000n;
   const failures: { method: string; status: number; retryAfter?: number }[] = [];
-  let heartbeats = 0;
+  /** The heartbeats each connection sent, in the order the connections were made. */
+  const heartbeats: number[] = [];
   let acknowledging = true;
   let refuseResumes = 0;
   let nextMessageId = 1_000_000_000_000_000_000n;
@@ -61,7 +62,7 @@ export async function standInDiscord(options: { readonly token: string; readonly
 
   // The one session: what Discord remembers of a connection so a dropped one can resume and hear what it missed.
   let session: { readonly id: string; seq: number; readonly log: { seq: number; name: string; data: unknown }[] } | null = null;
-  type Connection = { readonly socket: Duplex; readonly path: string; ready: boolean };
+  type Connection = { readonly socket: Duplex; readonly path: string; readonly number: number; ready: boolean };
   const connections = new Set<Connection>();
   let connectionsMade = 0;
 
@@ -93,7 +94,7 @@ export async function standInDiscord(options: { readonly token: string; readonly
   function onGatewayMessage(connection: Connection, payload: { op: number; d: Record<string, unknown> }): void {
     switch (payload.op) {
       case 1:
-        heartbeats++;
+        heartbeats[connection.number]!++;
         if (acknowledging) sendJson(connection, { op: 11 });
         return;
       case 2: {
@@ -133,9 +134,10 @@ export async function standInDiscord(options: { readonly token: string; readonly
     if (typeof key !== "string") return void socket.destroy();
     const accepted = createHash("sha1").update(key + websocketGuid).digest("base64");
     socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accepted}\r\n\r\n`);
-    const connection: Connection = { socket, path: request.url?.split("?")[0] ?? "", ready: false };
+    const connection: Connection = { socket, path: request.url?.split("?")[0] ?? "", number: connectionsMade, ready: false };
     connections.add(connection);
     connectionsMade++;
+    heartbeats.push(0);
     socket.on("close", () => connections.delete(connection));
     socket.on("error", () => undefined);
     sendJson(connection, { op: 10, d: { heartbeat_interval: heartbeatMs } });
@@ -296,7 +298,8 @@ export async function standInDiscord(options: { readonly token: string; readonly
     /** How many Gateway connections have been made, and how many are open now. */
     connectionsMade: () => connectionsMade,
     open: () => [...connections].filter((connection) => connection.ready).length,
-    heartbeats: () => heartbeats,
+    /** How many heartbeats a connection sent; the first made is 0. */
+    heartbeats: (connection: number) => heartbeats[connection] ?? 0,
     /**
      * A file a person sends, as the message lists it: served from this stand-in, at an address with a signature in its query,
      * as Discord's are. `declaredSize` is what the message says it is, which may differ from the bytes (a file that lied).

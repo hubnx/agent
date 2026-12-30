@@ -1,6 +1,7 @@
 // When a phone shouldn't buzz: by default from 22:00 to 07:00 in the person's time zone, a schedule's messages and
 // cards reach Telegram on time but silently (docs/decisions/v1-app.md › 6). A check
-// can fire at any hour, and a 3 a.m. buzz is how people turn the phone side off for good. The hours are a setting.
+// can fire at any hour, and a 3 a.m. buzz is how people turn the phone side off for good. The hours are a setting. A
+// reminder set for a time inside them still makes its sound then (start.ts › tellEveryone).
 
 import { wallTimeAt } from "../schedules/zoned.ts";
 import type { QuietHours } from "./settings.ts";

@@ -13,6 +13,16 @@ export type ReleaseNote = { readonly version: string; readonly lines: readonly s
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: "0.3.1",
+    lines: [
+      "Each reminder, brief and watch now shows a notice on your computer, with the window closed too. One you set for a time makes its sound then, at night as well. Settings turns notices on or off.",
+      "More ways of writing a link are caught: one that came from an email or a file opens only on your yes.",
+      "Once your agent has read an email, a file or your calendar, its web searches no longer visit pages by themselves.",
+      "With a Claude key, a conversation that searched the web goes on: it no longer stops with an error until you start fresh.",
+    ],
+    security: true,
+  },
+  {
     version: "0.3.0",
     lines: [
       "Send your agent pictures, PDFs and text files in the window, on Telegram or on Discord: it reads them and keeps each one in your files folder.",

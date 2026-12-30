@@ -11,6 +11,7 @@ import {
   type Message,
   type ModelErrorKind,
   type ModelProvider,
+  type ModelRequest,
   type ProviderReplay,
   type StopReason,
   type ToolCall,
@@ -67,6 +68,8 @@ export type TurnSettings = {
   readonly onTextWithdrawn?: () => void;
   /** A reply searched the web: its results are outside content, and its pages' addresses are seen (guard.ts). */
   readonly searched?: (sources: readonly WebSource[]) => Promise<void>;
+  /** Whether a search now reads only stored copies: the conversation holds someone else's words (guard.ts); asked before each call. */
+  readonly searchStoredOnly?: () => boolean;
   /** A model call failed and is tried again: text already shown from it should be withdrawn. */
   readonly onRetry?: (attempt: number, waitMs: number) => void;
   /**
@@ -142,7 +145,7 @@ async function runRounds(settings: TurnSettings, incoming: readonly UserPart[] |
     let reply: ModelReply;
     try {
       const left = searchesPerRequest - searches;
-      const webSearch = settings.provider.webSearch && left > 0 ? { maxUses: left } : undefined;
+      const webSearch = settings.provider.webSearch && left > 0 ? { maxUses: left, ...(settings.searchStoredOnly?.() ? { storedOnly: true as const } : {}) } : undefined;
       // A provider that can't cap its searches is stopped only at the hard stop, then asked again without searching.
       const result = await callModel(settings, { model, system: systemPrompt, messages, tools: seriesTools, at, ...(webSearch ? { webSearch } : {}) }, settings.provider.webSearch === "uncapped" && webSearch ? searchHardStop - searches : null);
       if (result === "search_limit") {
@@ -251,7 +254,7 @@ function asModelError(provider: string, error: unknown): ModelError {
 
 async function callModel(
   settings: TurnSettings,
-  request: { model: string; system: string; messages: readonly Message[]; tools: Series["start"]["tools"]; at: () => string; webSearch?: { readonly maxUses: number } },
+  request: { model: string; system: string; messages: readonly Message[]; tools: Series["start"]["tools"]; at: () => string; webSearch?: ModelRequest["webSearch"] },
   // A provider that can't cap its searches is stopped at this many, as they stream.
   stopAtSearches: number | null,
 ): Promise<ModelReply | "search_limit"> {
